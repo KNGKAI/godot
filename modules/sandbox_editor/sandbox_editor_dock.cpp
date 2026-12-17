@@ -59,7 +59,7 @@ void SandboxEditorDock::_scan(EditorFileSystemDirectory *p_dir) {
 			continue;
 		}
 		const StringName type = p_dir->get_file_type(i);
-		for (int t = 0; t < int(std::size(asset_types)); t++) {
+		for (int t = 0; t < int(std_size(asset_types)); t++) {
 			const char *base = asset_types[t];
 			if (type_idx > 0 && type_idx - 1 != t) {
 				continue;
@@ -109,7 +109,7 @@ void SandboxEditorDock::_inspect_resource(const Ref<Resource> &p_resource) {
 }
 
 void SandboxEditorDock::_choose_asset_path(int p_type) {
-	ERR_FAIL_INDEX(p_type, (int)std::size(asset_types));
+	ERR_FAIL_INDEX(p_type, (int)std_size(asset_types));
 	new_asset_type = asset_types[p_type];
 	asset_dialog->set_current_file(String(new_asset_type).to_snake_case() + ".tres");
 	asset_dialog->popup_centered_ratio(0.6);
