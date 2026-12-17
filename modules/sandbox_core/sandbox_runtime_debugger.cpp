@@ -8,7 +8,9 @@
 #include "modules/sandbox_core/command_bus.h"
 #include "modules/sandbox_core/event_bus.h"
 #include "modules/sandbox_core/world_state.h"
+#ifdef MODULE_SANDBOX_NARRATIVE_ENABLED
 #include "modules/sandbox_narrative/mission_runner.h"
+#endif
 #ifdef MODULE_SANDBOX_SIM_ENABLED
 #include "modules/sandbox_sim/simulation_server.h"
 #endif
@@ -28,7 +30,9 @@ static Dictionary snapshot() {
 		scalars[key] = world->get_value(key).stringify();
 	}
 	packet["World state"] = scalars;
+#ifdef MODULE_SANDBOX_NARRATIVE_ENABLED
 	packet["Missions"] = MissionRunner::get_singleton()->export_state();
+#endif
 	packet["Entity rows"] = world->get_entity_count();
 #ifdef MODULE_SANDBOX_SIM_ENABLED
 	SimulationServer *sim = SimulationServer::get_singleton();

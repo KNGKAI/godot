@@ -9,8 +9,8 @@ expected = true
 
 [sub_resource type="ObjectiveData" id="ObjectiveData_jxl5y"]
 objective_id = &"obj_radar_sweep"
-title = "1. Link Airborne Doppler & Thermal Radar (Cockpit CLI)"
-description = "Run 'dispatch.radar_sweep' on the Rescue-1 Cockpit Terminal."
+title = "1. Link Airborne Doppler & Thermal Radar"
+description = "Press 1 to run dispatch.radar_sweep."
 complete_condition = SubResource("CondStateEquals_x10n6")
 
 [sub_resource type="CondStateEquals" id="CondStateEquals_ayro0"]
@@ -39,7 +39,7 @@ children = Array[SandboxCondition]([SubResource("CondStateEquals_ayro0"), SubRes
 [sub_resource type="ObjectiveData" id="ObjectiveData_3uybn"]
 objective_id = &"obj_suppress_fires"
 title = "2A. [Fire Suppression] Deploy Fire Brigades or Aerial Drop [F2]"
-description = "Run 'dispatch.fire_trucks true' or 'dispatch.airdrop' to suppress the refinery fires."
+description = "Press 2 for trucks or 3 for an aerial drop."
 required = false
 complete_condition = SubResource("CondAny_m0vbr")
 
@@ -57,7 +57,7 @@ children = Array[SandboxCondition]([SubResource("CondStateEquals_3omk8"), SubRes
 [sub_resource type="ObjectiveData" id="ObjectiveData_67ig8"]
 objective_id = &"obj_evac_and_floodgates"
 title = "2B. [Civil Defense] Open Highway Contraflow & Seawall Gates [F1/F3]"
-description = "Run 'dispatch.contraflow true' and 'weather.floodgate true'."
+description = "Press 4 for contraflow and 5 to open the gates."
 required = false
 complete_condition = SubResource("CondAny_ise6o")
 

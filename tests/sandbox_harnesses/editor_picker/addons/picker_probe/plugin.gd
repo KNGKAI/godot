@@ -111,25 +111,7 @@ func _run() -> void:
 		state.find_children("*", "PopupPanel", true, false)[0].hide()
 	await _pick(&"agent", anchor, "Inspector actor", func(): return scene.get(&"agent") == &"city.courier")
 	await _pick(&"waypoint", marker, "Inspector marker", func(): return scene.get(&"waypoint") == &"Dock")
-	var player: AnimationPlayer = scene.get_node("Player")
-	EditorInterface.edit_node(player)
-	var base := EditorInterface.get_base_control()
-	var track_rows := func():
-		return base.find_children("*", "AnimationTrackEdit", true, false).filter(func(n): return n.is_visible_in_tree())
-	if not _record("custom track row", await _wait(func(): return not track_rows.call().is_empty())):
-		_finish()
-		return
-	# The timeline control's public selection signal opens its real one-key Inspector proxy.
-	track_rows.call()[0].emit_signal(&"select_key", 0, true)
-	if not _record("native timeline key Inspector", await _wait(func(): return _picker(&"actor_id") != null and EditorInterface.get_inspector().get_edited_object().is_class("AnimationTrackKeyEdit"))):
-		_finish()
-		return
-	var clip := player.get_animation(&"Command")
-	await _pick(&"actor_id", anchor, "Timeline actor", func(): return clip.track_get_key_value(0, 0).actor_id == &"city.courier")
-	await _pick(&"marker_id", marker, "Timeline marker", func(): return clip.track_get_key_value(0, 0).payload.marker_id == &"Dock")
-	var key: Dictionary = clip.track_get_key_value(0, 0)
-	_record("timeline action and sibling payload preserved", key.actor_id == &"city.courier" and key.action_id == &"host.follow_marker" and key.payload.speed == 7)
-	var marker_row := _picker(&"marker_id")
+	var marker_row := _picker(&"waypoint")
 	var framed := false
 	if marker_row:
 		for button: Button in marker_row.find_children("*", "Button", true, false):

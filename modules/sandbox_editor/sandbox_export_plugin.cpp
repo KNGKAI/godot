@@ -1,3 +1,4 @@
+#include "modules/modules_enabled.gen.h"
 #include "sandbox_export_plugin.h"
 
 #include "sandbox_inspector_plugin.h"
@@ -5,11 +6,14 @@
 #include "core/config/project_settings.h"
 #include "core/io/resource_loader.h"
 #include "editor/file_system/editor_file_system.h"
-#include "scene/resources/animation.h"
 #include "scene/resources/packed_scene.h"
 
+#ifdef MODULE_SANDBOX_NARRATIVE_ENABLED
 #include "modules/sandbox_narrative/mission_data.h"
+#endif
+#ifdef MODULE_SANDBOX_SIM_ENABLED
 #include "modules/sandbox_sim/sim_module.h"
+#endif
 
 namespace {
 
@@ -25,48 +29,6 @@ struct SchemaAudit {
 			errors.push_back(vformat(TTR("%s: unregistered ID '%s'."), p_path, p_id));
 		} else if (status == SandboxSchemaRegistry::VALIDATION_TYPE_MISMATCH) {
 			errors.push_back(vformat(TTR("%s: ID '%s' requires type %s."), p_path, p_id, Variant::get_type_name(p_hint.expected)));
-		}
-	}
-
-	void animation(const Ref<Animation> &p_anim, const String &p_path) {
-		for (int track = 0; track < p_anim->get_track_count(); track++) {
-			Animation::TrackType type = p_anim->track_get_type(track);
-			if (type != Animation::TYPE_WORLD_STATE && type != Animation::TYPE_EVENT_BUS && type != Animation::TYPE_ACTOR_COMMAND) {
-				continue;
-			}
-			NodePath path = p_anim->track_get_path(track);
-			StringName fallback = path.get_subname_count() ? path.get_concatenated_subnames() : StringName();
-			for (int key = 0; key < p_anim->track_get_key_count(track); key++) {
-				String location = vformat("%s/tracks/%d/keys/%d", p_path, track, key);
-				Variant value = p_anim->track_get_key_value(track, key);
-				Dictionary fields;
-				if (value.get_type() == Variant::DICTIONARY) {
-					fields = value;
-				}
-				switch (type) {
-					case Animation::TYPE_WORLD_STATE: {
-						StringName id = path.get_subname_count() ? fallback : StringName(String(path));
-						if (fields.has("state_key") && fields.has("value")) {
-							id = fields["state_key"];
-							value = fields["value"];
-						}
-						check(location, { SandboxIdHint::STATE, value.get_type() }, id);
-					} break;
-					case Animation::TYPE_EVENT_BUS: {
-						StringName id = p_anim->event_bus_track_get_key_event_id(track, key);
-						check(location, { SandboxIdHint::EVENT }, id == StringName() ? fallback : id);
-					} break;
-					case Animation::TYPE_ACTOR_COMMAND: {
-						check(location, { SandboxIdHint::ACTOR }, fields.get("actor_id", fallback));
-						Dictionary payload = fields.get("payload", Dictionary());
-						if (payload.has("marker_id")) {
-							check(location + "/payload/marker_id", { SandboxIdHint::MARKER }, payload["marker_id"]);
-						}
-					} break;
-					default:
-						break;
-				}
-			}
 		}
 	}
 
@@ -105,11 +67,6 @@ struct SchemaAudit {
 			return;
 		}
 		resources.insert(res->get_instance_id());
-		Ref<Animation> anim = res;
-		if (anim.is_valid()) {
-			animation(anim, p_path);
-			return;
-		}
 		List<PropertyInfo> properties;
 		res->get_property_list(&properties);
 		for (const PropertyInfo &prop : properties) {
@@ -120,10 +77,12 @@ struct SchemaAudit {
 			const String location = p_path + "/" + prop.name;
 			if (hint.kind != SandboxIdHint::NONE && (prop.type == Variant::STRING || prop.type == Variant::STRING_NAME)) {
 				StringName id = res->get(prop.name);
+#ifdef MODULE_SANDBOX_NARRATIVE_ENABLED
 				// An animation can target a local player instead of a registered actor.
 				if (id == StringName() && Object::cast_to<ActionPlayAnimation>(res.ptr()) && prop.name == SNAME("target_actor_id")) {
 					continue;
 				}
+#endif
 				check(location, hint, id);
 			} else if (prop.type == Variant::OBJECT || prop.type == Variant::ARRAY || prop.type == Variant::DICTIONARY || prop.type == Variant::NIL) {
 				visit(res->get(prop.name), location, p_depth + 1);
@@ -143,10 +102,14 @@ struct SchemaFiles {
 			StringName type = p_dir->get_file_type(i);
 			if (ClassDB::is_parent_class(type, SNAME("PackedScene"))) {
 				scenes.push_back(path);
+#ifdef MODULE_SANDBOX_SIM_ENABLED
 			} else if (ClassDB::is_parent_class(type, SNAME("SimModule"))) {
 				modules.push_back(path);
-			} else if (ClassDB::is_parent_class(type, SNAME("MissionData")) || ClassDB::is_parent_class(type, SNAME("SequenceData")) || ClassDB::is_parent_class(type, SNAME("Animation"))) {
+#endif
+#ifdef MODULE_SANDBOX_NARRATIVE_ENABLED
+			} else if (ClassDB::is_parent_class(type, SNAME("MissionData")) || ClassDB::is_parent_class(type, SNAME("SequenceData"))) {
 				authored.push_back(path);
+#endif
 			}
 		}
 		for (int i = 0; i < p_dir->get_subdir_count(); i++) {
@@ -188,6 +151,7 @@ Error SandboxExportPlugin::_export_begin(const HashSet<String> &p_features, bool
 	SchemaFiles files;
 	files.collect(fs->get_filesystem());
 	PackedStringArray errors;
+#ifdef MODULE_SANDBOX_SIM_ENABLED
 	for (const String &path : files.modules) {
 		Ref<SimModule> module = ResourceLoader::load(path, "", ResourceFormatLoader::CACHE_MODE_IGNORE_DEEP);
 		if (module.is_valid()) {
@@ -196,6 +160,7 @@ Error SandboxExportPlugin::_export_begin(const HashSet<String> &p_features, bool
 			errors.push_back(path);
 		}
 	}
+#endif
 	// Read saved scene declarations without instantiating nodes or running their lifecycle.
 	for (const String &path : files.scenes) {
 		Ref<PackedScene> scene = ResourceLoader::load(path, "PackedScene", ResourceFormatLoader::CACHE_MODE_IGNORE);
@@ -208,6 +173,7 @@ Error SandboxExportPlugin::_export_begin(const HashSet<String> &p_features, bool
 			StringName type = state->get_node_type(i);
 			if (ClassDB::is_parent_class(type, SNAME("Marker3D"))) {
 				schema->register_marker_id(state->get_node_name(i));
+#ifdef MODULE_SANDBOX_NARRATIVE_ENABLED
 			} else if (ClassDB::is_parent_class(type, SNAME("SandboxActor"))) {
 				for (int prop = 0; prop < state->get_node_property_count(i); prop++) {
 					if (state->get_node_property_name(i, prop) == SNAME("actor_id")) {
@@ -217,6 +183,7 @@ Error SandboxExportPlugin::_export_begin(const HashSet<String> &p_features, bool
 						}
 					}
 				}
+#endif
 			}
 		}
 	}
@@ -239,7 +206,7 @@ bool SandboxExportPlugin::_begin_customize_resources(const Ref<EditorExportPlatf
 }
 
 Ref<Resource> SandboxExportPlugin::_customize_resource(const Ref<Resource> &p_resource, const String &p_path) {
-	if (!Object::cast_to<MissionData>(p_resource.ptr()) && !Object::cast_to<SequenceData>(p_resource.ptr())) {
+	if (!p_resource->is_class("MissionData") && !p_resource->is_class("SequenceData")) {
 		return Ref<Resource>();
 	}
 	if (p_path.is_empty() && p_resource->get_path().is_resource_file()) {

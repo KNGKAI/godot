@@ -14,7 +14,6 @@
 #include "scene/3d/node_3d.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/window.h"
-#include "scene/resources/animation.h"
 #include "tests/test_macros.h"
 
 namespace TestSandboxDomainAgnosticism {
@@ -48,34 +47,6 @@ struct ArchetypeRig {
 		}
 	}
 };
-
-static Ref<Animation> _build_shared_cutscene_animation() {
-	Ref<Animation> anim;
-	anim.instantiate();
-	anim->set_length(2.0);
-
-	// 1. TYPE_EVENT_BUS track
-	int eb_track = anim->add_track(Animation::TYPE_EVENT_BUS);
-	anim->track_set_path(eb_track, NodePath("EventBus:cutscene.cue"));
-	Dictionary payload;
-	payload["intensity"] = 100;
-	anim->event_bus_track_insert_key(eb_track, 0.5, SNAME("cutscene.cue"), payload);
-
-	// 2. TYPE_WORLD_STATE track
-	int ws_track = anim->add_track(Animation::TYPE_WORLD_STATE);
-	anim->track_set_path(ws_track, NodePath("WorldState:env.fog_density"));
-	anim->world_state_track_insert_key(ws_track, 0.0, 0.0);
-	anim->world_state_track_insert_key(ws_track, 1.0, 1.0);
-
-	// 3. TYPE_ACTOR_COMMAND track
-	int ac_track = anim->add_track(Animation::TYPE_ACTOR_COMMAND);
-	anim->track_set_path(ac_track, NodePath("ActorRegistry:primary_rig"));
-	Dictionary action_payload;
-	action_payload["pose"] = "alert";
-	anim->actor_command_track_insert_key(ac_track, 0.25, SNAME("primary_rig"), SNAME("focus_target"), action_payload, true, true);
-
-	return anim;
-}
 
 static Ref<SequenceData> _build_shared_sequence() {
 	Ref<SequenceData> seq;
@@ -195,17 +166,8 @@ TEST_CASE("[Sandbox][Gate3] Domain Agnosticism across 1st-Person and RTS Archety
 	REQUIRE(ar != nullptr);
 	REQUIRE(mr != nullptr);
 
-	Ref<Animation> shared_anim = _build_shared_cutscene_animation();
 	Ref<SequenceData> shared_seq = _build_shared_sequence();
 	Ref<MissionData> shared_mission = _build_shared_mission();
-
-	// Verify custom tracks on Animation resource directly.
-	CHECK(shared_anim->get_track_count() == 3);
-	CHECK(shared_anim->track_get_type(0) == Animation::TYPE_EVENT_BUS);
-	CHECK(shared_anim->track_get_type(1) == Animation::TYPE_WORLD_STATE);
-	CHECK(shared_anim->track_get_type(2) == Animation::TYPE_ACTOR_COMMAND);
-	CHECK(shared_anim->event_bus_track_get_key_event_id(0, 0) == SNAME("cutscene.cue"));
-	CHECK(Math::is_equal_approx((double)shared_anim->world_state_track_interpolate(1, 0.5), 0.5));
 
 	const char *archetypes[2] = { "FirstPersonCharacterRig", "RTSTopDownCameraRig" };
 	const char *tags[2] = { "first_person", "rts_camera" };
@@ -221,10 +183,8 @@ TEST_CASE("[Sandbox][Gate3] Domain Agnosticism across 1st-Person and RTS Archety
 		CHECK(ar->get_actor(SNAME("primary_rig")) == rig.actor);
 		CHECK(ar->get_actors_by_tag(StringName(tags[i])).size() == 1);
 
-		// Dispatch custom track actor command via ActorRegistry
-		Dictionary cmd = shared_anim->track_get_key_value(2, 0);
-		ar->send_control_lock(cmd["actor_id"], cmd["locked"], "anim_track");
-		ar->send_action(cmd["actor_id"], cmd["action_id"], cmd["payload"]);
+		ar->send_control_lock("primary_rig", true, "sequence");
+		ar->send_action("primary_rig", "focus_target", Dictionary());
 		CHECK(rig.actor->is_control_locked());
 		CHECK(rig.actor->get_last_action_id() == SNAME("focus_target"));
 

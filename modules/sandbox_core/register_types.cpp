@@ -34,6 +34,7 @@
 #include "event_bus.h"
 #include "sandbox_clock.h"
 #include "sandbox_debug_server.h"
+#include "sandbox_runtime_debugger.h"
 #include "sandbox_schema_registry.h"
 #include "sandbox_serializer.h"
 #include "world_state.h"
@@ -70,6 +71,9 @@ void initialize_sandbox_core_module(ModuleInitializationLevel p_level) {
 	event_bus_singleton = memnew(EventBus);
 	command_bus_singleton = memnew(CommandBus);
 	sandbox_serializer_singleton = memnew(SandboxSerializer);
+#ifdef DEBUG_ENABLED
+	SandboxRuntimeDebugger::initialize();
+#endif
 	sandbox_debug_server_singleton = memnew(SandboxDebugServer);
 
 	Engine::get_singleton()->add_singleton(Engine::Singleton("SandboxClock", sandbox_clock_singleton));
@@ -96,6 +100,9 @@ void uninitialize_sandbox_core_module(ModuleInitializationLevel p_level) {
 		Engine::get_singleton()->remove_singleton("SandboxClock");
 	}
 
+#ifdef DEBUG_ENABLED
+	SandboxRuntimeDebugger::deinitialize();
+#endif
 	if (sandbox_debug_server_singleton) {
 		memdelete(sandbox_debug_server_singleton);
 		sandbox_debug_server_singleton = nullptr;

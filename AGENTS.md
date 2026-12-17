@@ -6,7 +6,7 @@ This repository contains the Godot engine and editor. Put shared types in `core/
 
 For work on the modular 3D sandbox framework, always consult and maintain the three root tracking documents:
 
-- **[SPEC.md](SPEC.md) (Specification):** Authoritative Draft v1.2 engineering specification covering the four-tier architecture (`main/`, `scene/`, `editor/`, and `modules/sandbox_{core,sim,streaming,bubble,narrative,terminal,editor}/`), ownership boundaries, security mitigations, and the 8 acceptance gates.
+- **[SPEC.md](SPEC.md) (Specification):** Authoritative Draft v1.2 engineering specification covering the four-tier architecture (`main/`, `scene/`, `editor/`, and `modules/sandbox_{core,sim,streaming,bubble,narrative,editor}/`), ownership boundaries, security mitigations, and the 8 acceptance gates.
 - **[SCOPE.md](SCOPE.md) (Implementation Scope):** Codebase audit findings (Findings 1–10), Godot 4.8-beta vs. 4.7.2 API constraints, concurrency invariants, and the 8-phase work breakdown structure.
 - **[STATUS.md](STATUS.md) (Implementation Status):** Live phase-by-phase checklist, file completion tracking, verification gate results (`Gate 1`–`Gate 8`), and milestone log.
 

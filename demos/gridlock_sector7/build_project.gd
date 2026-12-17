@@ -47,7 +47,7 @@ func _build_all() -> void:
 	schema.register_actor_id(&"substation_core", "Sector 7 primary transformer substation.")
 	schema.register_marker_id(&"MarkerKiosk", "Street corner diagnostic kiosk waypoint.")
 	schema.register_marker_id(&"MarkerSubstation", "Substation Admin Console waypoint.")
-	schema.register_marker_id(&"MarkerValve", "Auxiliary Coolant Valve terminal waypoint.")
+	schema.register_marker_id(&"MarkerValve", "Auxiliary Coolant Valve waypoint.")
 	schema.register_archetype_id(&"cyber_cruiser", "Hydratable autonomous street cruiser.")
 	schema.register_archetype_id(&"street_drone", "Hydratable sidewalk courier drone.")
 	schema.register_tag(&"player", "Player controlled actor.")
@@ -159,7 +159,7 @@ func _build_all() -> void:
 	var obj1 := ObjectiveData.new()
 	obj1.objective_id = &"obj_diagnose_kiosk"
 	obj1.title = "1. Run Diagnostic at Street Kiosk [F1]"
-	obj1.description = "Engage the Street Corner Kiosk and run 'power.diagnose'."
+	obj1.description = "Press 1 to run power.diagnose."
 	obj1.required = true
 	var cond_diag := CondStateEquals.new()
 	cond_diag.key = &"mission.kiosk_diagnosed"
@@ -170,7 +170,7 @@ func _build_all() -> void:
 	var obj2a := ObjectiveData.new()
 	obj2a.objective_id = &"obj_open_coolant_valve"
 	obj2a.title = "2A. [Repair Route] Open Cryo-Coolant Valve [F3]"
-	obj2a.description = "Engage the Coolant Valve terminal and run 'power.coolant true'."
+	obj2a.description = "Press 2 to run power.coolant true."
 	obj2a.required = false
 	var cond_coolant := CondStateEquals.new()
 	cond_coolant.key = &"power.coolant_valve_open"
@@ -187,7 +187,7 @@ func _build_all() -> void:
 	var obj2b := ObjectiveData.new()
 	obj2b.objective_id = &"obj_vent_corp_grid"
 	obj2b.title = "2B. [Hack Route] Shunt Load at Admin Console [F2]"
-	obj2b.description = "Engage the Substation Admin Console and run 'power.vent_corp'."
+	obj2b.description = "Press 3 to run power.vent_corp."
 	obj2b.required = false
 	var cond_vent := CondStateEquals.new()
 	cond_vent.key = &"power.corp_sector_vented"
@@ -577,66 +577,31 @@ func _build_all() -> void:
 	player.add_child(p_invoker)
 	p_invoker.owner = main
 
-	# Native 3-Track Custom Animation Cutscene (TYPE_WORLD_STATE, TYPE_EVENT_BUS, TYPE_ACTOR_COMMAND)
+	# Cutscene with standard value and method tracks
 	var anim_player := AnimationPlayer.new()
 	anim_player.name = "AnimationPlayer"
 	var anim := Animation.new()
 	anim.length = 2.5
 
-	var tr_state := anim.add_track(Animation.TYPE_WORLD_STATE)
-	anim.track_set_path(tr_state, NodePath("WorldState:power.streetlights_dimmer"))
+	var tr_state := anim.add_track(Animation.TYPE_VALUE)
+	anim.track_set_path(tr_state, NodePath("..:streetlights_dimmer"))
 	anim.track_insert_key(tr_state, 0.0, 0.4)
 	anim.track_insert_key(tr_state, 1.5, 1.35)
 
-	var tr_event := anim.add_track(Animation.TYPE_EVENT_BUS)
-	anim.track_set_path(tr_event, NodePath("EventBus:traffic.corridor_cleared"))
-	anim.event_bus_track_insert_key(tr_event, 0.5, &"traffic.corridor_cleared", {"cutscene": true})
+	var tr_event := anim.add_track(Animation.TYPE_METHOD)
+	anim.track_set_path(tr_event, NodePath(".."))
+	anim.track_insert_key(tr_event, 0.5, {"method": &"_emit_cue", "args": [&"traffic.corridor_cleared", {"cutscene": true}]})
 
-	var tr_cmd := anim.add_track(Animation.TYPE_ACTOR_COMMAND)
-	anim.track_set_path(tr_cmd, NodePath("ActorRegistry:fixer_player"))
-	anim.actor_command_track_insert_key(tr_cmd, 0.1, &"fixer_player", &"camera.focus_substation", {"fov": 54.0, "marker_id": &"MarkerSubstation"})
-	anim.actor_command_track_insert_key(tr_cmd, 2.2, &"fixer_player", &"camera.reset_fov", {"fov": 75.0})
+	var tr_cmd := anim.add_track(Animation.TYPE_METHOD)
+	anim.track_set_path(tr_cmd, NodePath(".."))
+	anim.track_insert_key(tr_cmd, 0.1, {"method": &"_actor_cue", "args": [&"fixer_player", &"camera.focus_substation", {"fov": 54.0, "marker_id": &"MarkerSubstation"}]})
+	anim.track_insert_key(tr_cmd, 2.2, {"method": &"_actor_cue", "args": [&"fixer_player", &"camera.reset_fov", {"fov": 75.0}]})
 
 	var lib := AnimationLibrary.new()
 	lib.add_animation(&"grid_restored_cutscene", anim)
 	anim_player.add_animation_library(&"", lib)
 	player.add_child(anim_player)
 	anim_player.owner = main
-
-	# Three Diegetic 3D Terminals with Distinct Permission Tiers & Namespace Whitelists
-	var kiosk_term := TerminalDisplay3D.new()
-	kiosk_term.name = "StreetKioskTerminal"
-	kiosk_term.title = "SECTOR 7 STREET KIOSK [USER: power.*, traffic.*]"
-	kiosk_term.position = Vector3(-9.0, 1.65, 6.2)
-	kiosk_term.screen_size = Vector2(2.1, 1.25)
-	kiosk_term.permission_tier = CommandBus.PERMISSION_USER
-	var kiosk_ns: Array[StringName] = [&"power", &"traffic", &"state", &"mission", &"help"]
-	kiosk_term.allowed_namespaces = kiosk_ns
-	kiosk_term.actor_path = NodePath("../FixerPlayer/SandboxActor")
-	main.add_child(kiosk_term)
-	kiosk_term.owner = main
-
-	var admin_term := TerminalDisplay3D.new()
-	admin_term.name = "SubstationAdminTerminal"
-	admin_term.title = "SUBSTATION CORE CONSOLE [ADMIN: ALL NAMESPACES]"
-	admin_term.position = Vector3(0.0, 1.65, -21.0)
-	admin_term.screen_size = Vector2(2.4, 1.4)
-	admin_term.permission_tier = CommandBus.PERMISSION_ADMIN
-	admin_term.actor_path = NodePath("../FixerPlayer/SandboxActor")
-	main.add_child(admin_term)
-	admin_term.owner = main
-
-	var valve_term := TerminalDisplay3D.new()
-	valve_term.name = "CoolantValveTerminal"
-	valve_term.title = "AUX CRYO-COOLANT VALVE [USER: power.coolant]"
-	valve_term.position = Vector3(9.5, 1.65, -12.5)
-	valve_term.screen_size = Vector2(2.0, 1.2)
-	valve_term.permission_tier = CommandBus.PERMISSION_USER
-	var valve_ns: Array[StringName] = [&"power", &"help"]
-	valve_term.allowed_namespaces = valve_ns
-	valve_term.actor_path = NodePath("../FixerPlayer/SandboxActor")
-	main.add_child(valve_term)
-	valve_term.owner = main
 
 	# 2D Telemetry HUD Overlay
 	var hud := CanvasLayer.new()

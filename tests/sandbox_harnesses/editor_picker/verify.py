@@ -1,4 +1,4 @@
-"""Drive the picker in a fresh Godot editor project and record native Inspector and animation edits."""
+"""Drive the picker in a fresh Godot editor project and record native Inspector edits."""
 
 import argparse
 import hashlib
@@ -44,8 +44,8 @@ def main():
             raise SystemExit(f"{stage} exited {process.returncode}. See {log}")
     data = json.loads(probe.read_text(encoding="utf-8"))
     required = {"typed state selection", "fuzzy namespace results", "missing ID badge", "type mismatch badge",
-                "native timeline key Inspector", "timeline action and sibling payload preserved", "frame marker selects target"}
-    required.update(f"{target} value changed" for target in ("Inspector actor", "Inspector marker", "Timeline actor", "Timeline marker"))
+                "frame marker selects target"}
+    required.update(f"{target} value changed" for target in ("Inspector actor", "Inspector marker"))
     if not all(data["checks"].values()) or not required.issubset(data["checks"]):
         raise SystemExit(f"Picker verification failed. See {probe}")
     with editor.open("rb") as binary:

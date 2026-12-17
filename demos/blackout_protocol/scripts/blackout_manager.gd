@@ -7,7 +7,7 @@ extends Node3D
 ## 2. High-Speed (90 m/s) Helicopter Flight with 3.5s Velocity-Predictive Lookahead Streaming
 ## 3. Time-Sliced <= 2.0 ms Cell Activation & Multiple 2048m OriginShifter Shifts
 ## 4. 400-Agent Evacuation & Fire Brigade HydrationBubble
-## 5. In-Cockpit Diegetic 3D Terminal + Rooftop Emergency Dispatch Consoles
+## 5. Keyboard dispatch shortcuts
 
 @export var weather_module: Resource
 @export var fire_module: Resource
@@ -27,6 +27,21 @@ var chopper_rig: CharacterBody3D
 var fire_beacons: Array[OmniLight3D] = []
 var origin_shifts_observed: int = 0
 var cells_activated_count: int = 0
+
+
+var rain_intensity: float:
+	get:
+		return WorldState.get_float(&"weather.rain_intensity", 0.0)
+	set(value):
+		WorldState.set_float(&"weather.rain_intensity", value)
+
+
+func _emit_cue(id: StringName, payload: Dictionary) -> void:
+	EventBus.emit(id, payload)
+
+
+func _actor_cue(actor: StringName, action: StringName, payload: Dictionary) -> void:
+	ActorRegistry.send_action(actor, action, payload)
 
 
 func _ready() -> void:
@@ -89,6 +104,17 @@ func _exit_tree() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_1:
+				CommandBus.execute("dispatch.radar_sweep", CommandBus.PERMISSION_USER)
+			KEY_2:
+				CommandBus.execute("dispatch.fire_trucks true", CommandBus.PERMISSION_USER)
+			KEY_3:
+				CommandBus.execute("dispatch.airdrop", CommandBus.PERMISSION_USER)
+			KEY_4:
+				CommandBus.execute("dispatch.contraflow true", CommandBus.PERMISSION_ADMIN)
+			KEY_5:
+				CommandBus.execute("weather.floodgate true", CommandBus.PERMISSION_ADMIN)
 		if event.keycode == KEY_F1:
 			_teleport_chopper(&"MarkerHelipadHQ")
 		elif event.keycode == KEY_F2:
@@ -281,15 +307,12 @@ func _update_hud() -> void:
 			int(b_stats.get("tier1", 0)),
 			int(b_stats.get("tier2", 0))
 		] +
-		"[WASD+QE+Shift] Fly Rescue-1 (95 m/s) | [Click Cockpit Console] Dispatch CLI | [F1] HQ [F2] Refinery [F3] Seawall [F4] 20x Sim [F5] Rewind"
+		"[WASD+QE+Shift] Fly Rescue-1 (95 m/s) | [F1] HQ [F2] Refinery [F3] Seawall [F4] 20x Sim [F5] Rewind\n[1] Radar [2] Trucks [3] Drop [4] Contraflow [5] Gates"
 	)
 
 
 func _run_automated_showcase_verification() -> void:
 	print("=== BLACKOUT PROTOCOL AUTOMATED VERIFICATION ===")
-	var cockpit_term := find_child("ChopperCockpitTerminal", true, false) as TerminalDisplay3D
-	var hq_term := find_child("DispatchHQTerminal", true, false) as TerminalDisplay3D
-	var seawall_term := find_child("SeawallTerminal", true, false) as TerminalDisplay3D
 	var chopper_cam := chopper_rig.get_node("Camera3D") as Camera3D
 	var invoker := chopper_rig.get_node("StreamingInvoker") as StreamingInvoker
 
@@ -302,8 +325,8 @@ func _run_automated_showcase_verification() -> void:
 	var mod_count: int = SimulationServer.get_module_count()
 	print("1. Modules active: ", mod_count, " | Evacuation Fleet: ", total_agents, " | Tier 1 proxies: ", b_stats.get("tier1", 0), " | Tier 2 hydrated: ", b_stats.get("tier2", 0), " | Resident cells: ", s_stats.get("resident_cells", 0))
 
-	# Step 1: Execute Doppler & FLIR Radar Sweep from the In-Cockpit Helicopter Terminal
-	var radar_res: Dictionary = cockpit_term.execute_command("dispatch.radar_sweep")
+	# Step 1: Execute Doppler & FLIR Radar Sweep from the helicopter
+	var radar_res: Dictionary = CommandBus.execute("dispatch.radar_sweep", CommandBus.PERMISSION_USER)
 	print("2. In-Cockpit dispatch.radar_sweep ok=", radar_res.get("ok"))
 	for f in 4:
 		await get_tree().process_frame
@@ -328,10 +351,10 @@ func _run_automated_showcase_verification() -> void:
 	# Step 3: Snapshot, then dispatch Fire Trucks, Aerial Drop, Highway Contraflow, and Seawall Floodgates
 	SimulationServer.capture_rewind_snapshot_now()
 	var pre_dispatch_tick: int = SandboxClock.get_sim_tick_index()
-	var truck_res: Dictionary = cockpit_term.execute_command("dispatch.fire_trucks true")
-	var drop_res: Dictionary = cockpit_term.execute_command("dispatch.airdrop")
-	var contra_res: Dictionary = hq_term.execute_command("dispatch.contraflow true")
-	var gate_res: Dictionary = seawall_term.execute_command("weather.floodgate true")
+	var truck_res: Dictionary = CommandBus.execute("dispatch.fire_trucks true", CommandBus.PERMISSION_USER)
+	var drop_res: Dictionary = CommandBus.execute("dispatch.airdrop", CommandBus.PERMISSION_USER)
+	var contra_res: Dictionary = CommandBus.execute("dispatch.contraflow true", CommandBus.PERMISSION_ADMIN)
+	var gate_res: Dictionary = CommandBus.execute("weather.floodgate true", CommandBus.PERMISSION_ADMIN)
 	print("5. Emergency Directives Dispatched: trucks=", truck_res.get("ok"), " airdrop=", drop_res.get("ok"), " contraflow=", contra_res.get("ok"), " floodgate=", gate_res.get("ok"))
 
 	# Step 4: Step simulation 50 ticks so all 3 SimModules converge (fire <= 15%, flood <= 1.8m, evac >= 90%)

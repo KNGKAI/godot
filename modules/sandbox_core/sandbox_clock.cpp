@@ -117,7 +117,7 @@ void SandboxClock::advance(double p_unscaled_process_step, double p_physics_step
 	}
 	last_physics_steps_executed = p_physics_steps;
 
-	// 2. Update Narrative & UI Clock (unscaled real time for responsive 3D terminals & HUDs).
+	// 2. Update Narrative & UI Clock (unscaled real time for responsive interfaces).
 	ui_unscaled_delta = MAX(0.0, p_unscaled_process_step);
 	ui_time_elapsed += ui_unscaled_delta;
 	narrative_delta = narrative_paused ? 0.0 : (ui_unscaled_delta * narrative_time_scale);

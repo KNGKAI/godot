@@ -30,6 +30,8 @@
 
 #pragma once
 
+#include "modules/modules_enabled.gen.h"
+#ifdef MODULE_SANDBOX_STREAMING_ENABLED
 #include "../sandbox_hlod_baker.h"
 
 #include "core/io/dir_access.h"
@@ -199,3 +201,5 @@ TEST_CASE("[SceneTree][SandboxEditor][HLODBaker] Invalid paths and failed later 
 }
 
 } // namespace TestSandboxEditorBaker
+
+#endif // MODULE_SANDBOX_STREAMING_ENABLED

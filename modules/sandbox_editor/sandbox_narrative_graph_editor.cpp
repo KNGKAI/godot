@@ -1,3 +1,6 @@
+#include "modules/modules_enabled.gen.h"
+
+#ifdef MODULE_SANDBOX_NARRATIVE_ENABLED
 #include "sandbox_narrative_graph_editor.h"
 
 #include "core/io/resource_loader.h"
@@ -950,3 +953,4 @@ void SandboxNarrativeGraphEditor::update_trace() {
 		canvas->set_connection_activity(edge->from_node, edge->from_port, edge->to_node, edge->to_port, activity);
 	}
 }
+#endif

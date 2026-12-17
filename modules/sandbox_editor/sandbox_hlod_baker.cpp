@@ -28,6 +28,8 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
+#include "modules/modules_enabled.gen.h"
+#ifdef MODULE_SANDBOX_STREAMING_ENABLED
 #include "sandbox_hlod_baker.h"
 
 #include "../sandbox_streaming/world_partition_manifest.h"
@@ -595,3 +597,5 @@ SandboxHLODBaker::SandboxHLODBaker() {
 	result->set_autowrap_mode(TextServer::AUTOWRAP_WORD_SMART);
 	add_child(result);
 }
+
+#endif // MODULE_SANDBOX_STREAMING_ENABLED

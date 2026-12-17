@@ -1,3 +1,4 @@
+#include "modules/modules_enabled.gen.h"
 #include "sandbox_inspector_plugin.h"
 
 #include "core/config/project_settings.h"
@@ -20,8 +21,12 @@
 #include "scene/gui/tree.h"
 #include "scene/main/scene_tree.h"
 
+#ifdef MODULE_SANDBOX_NARRATIVE_ENABLED
 #include "modules/sandbox_narrative/sandbox_actor.h"
+#endif
+#ifdef MODULE_SANDBOX_SIM_ENABLED
 #include "modules/sandbox_sim/sim_module.h"
+#endif
 
 SandboxIdHint SandboxIdHint::parse(const String &p_hint) {
 	if (p_hint == "sandbox_event_id") {
@@ -114,6 +119,7 @@ Ref<SandboxSchemaRegistry> SandboxInspectorPlugin::discover_schema(Node *p_scene
 	} else {
 		discovered.instantiate();
 	}
+#ifdef MODULE_SANDBOX_SIM_ENABLED
 	List<Ref<Resource>> resources;
 	ResourceCache::get_cached_resources(&resources);
 	for (const Ref<Resource> &resource : resources) {
@@ -122,12 +128,12 @@ Ref<SandboxSchemaRegistry> SandboxInspectorPlugin::discover_schema(Node *p_scene
 			discovered->merge_module_schema(module->get_declared_schema());
 		}
 	}
+#endif
 	discovered->merge_scene_nodes(p_scene_root);
 	return discovered;
 }
 
 bool SandboxInspectorPlugin::can_handle(Object *p_object) {
-	// Timeline keyframe proxies also opt in through their property hints.
 	return true;
 }
 
@@ -385,6 +391,7 @@ static void collect_targets(Node *p_node, SandboxIdHint::Kind p_kind, Vector<Sce
 		return;
 	}
 	if (p_kind == SandboxIdHint::ACTOR) {
+#ifdef MODULE_SANDBOX_NARRATIVE_ENABLED
 		SandboxActor *actor = Object::cast_to<SandboxActor>(p_node);
 		if (actor && actor->get_actor_id() != StringName()) {
 			for (Node *parent = actor->get_parent(); parent; parent = parent->get_parent()) {
@@ -395,6 +402,7 @@ static void collect_targets(Node *p_node, SandboxIdHint::Kind p_kind, Vector<Sce
 				}
 			}
 		}
+#endif
 	} else if (Marker3D *marker = Object::cast_to<Marker3D>(p_node)) {
 		r_targets.push_back({ marker->get_name(), marker, marker });
 	}

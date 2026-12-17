@@ -28,6 +28,21 @@ var is_rts_mode: bool = false
 var origin_shifts_observed: int = 0
 
 
+var dome_beacon_energy: float:
+	get:
+		return WorldState.get_float(&"colony.dome_beacon_energy", 0.0)
+	set(value):
+		WorldState.set_float(&"colony.dome_beacon_energy", value)
+
+
+func _emit_cue(id: StringName, payload: Dictionary) -> void:
+	EventBus.emit(id, payload)
+
+
+func _actor_cue(actor: StringName, action: StringName, payload: Dictionary) -> void:
+	ActorRegistry.send_action(actor, action, payload)
+
+
 func _ready() -> void:
 	OriginShifter.register_root(self)
 	fp_rig = get_node_or_null("CommanderFP") as CharacterBody3D
@@ -82,6 +97,13 @@ func _exit_tree() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_1:
+				CommandBus.execute("colony.link_telemetry", CommandBus.PERMISSION_USER)
+			KEY_2:
+				CommandBus.execute("colony.scrubber_boost true", CommandBus.PERMISSION_USER)
+			KEY_3:
+				CommandBus.execute("fleet.overclock true", CommandBus.PERMISSION_ADMIN)
 		if event.keycode == KEY_TAB:
 			_set_view_mode("rts" if not is_rts_mode else "fp")
 		elif event.keycode == KEY_F1:
@@ -200,10 +222,6 @@ func _set_view_mode(mode: String) -> void:
 		else:
 			fp_cam.make_current()
 
-		# Rebind all diegetic 3D terminals to lock whichever SandboxActor rig is currently active!
-		var active_actor_path := NodePath("../OrbitalRTS/SandboxActor") if is_rts_mode else NodePath("../CommanderFP/SandboxActor")
-		for term in find_children("*", "TerminalDisplay3D", true, false):
-			(term as TerminalDisplay3D).actor_path = active_actor_path
 
 
 func _teleport_active_rig(marker_name: StringName) -> void:
@@ -282,14 +300,12 @@ func _update_hud() -> void:
 			int(b_stats.get("tier2", 0)),
 			int(s_stats.get("resident_cells", 0))
 		] +
-		"[WASD] Move/Pan | [Tab] Toggle FP/RTS | [F1] Command Deck [F2] Scrubber Bay [F3] Rover Garage [F4] 50x Fast-Forward [F5] Rewind"
+		"[WASD] Move/Pan | [Tab] Toggle FP/RTS | [F1] Command Deck [F2] Scrubber Bay [F3] Rover Garage [F4] 50x Fast-Forward [F5] Rewind\n[1] Link [2] Scrubbers [3] Overclock"
 	)
 
 
 func _run_automated_showcase_verification() -> void:
 	print("=== OUTPOST MERIDIAN AUTOMATED VERIFICATION ===")
-	var cmd_term := find_child("CommandDeckTerminal", true, false) as TerminalDisplay3D
-	var scrub_term := find_child("ScrubberBayTerminal", true, false) as TerminalDisplay3D
 	var fp_cam := fp_rig.get_node("Camera3D") as Camera3D
 	var rts_cam := rts_rig.get_node("Camera3D") as Camera3D
 
@@ -301,23 +317,23 @@ func _run_automated_showcase_verification() -> void:
 	var total_agents: int = SimulationServer.get_agent_count()
 	print("1. Fleet spawned: ", total_agents, " | Tier 1 proxies: ", b_stats.get("tier1", 0), " | Tier 2 hydrated: ", b_stats.get("tier2", 0), " | Streamed Macro cells: ", s_stats.get("resident_cells", 0))
 
-	# Step 1: Link orbital telemetry on Command Deck Terminal
-	var link_res: Dictionary = cmd_term.execute_command("colony.link_telemetry")
+	# Step 1: Link orbital telemetry at the command deck
+	var link_res: Dictionary = CommandBus.execute("colony.link_telemetry", CommandBus.PERMISSION_ADMIN)
 	print("2. Command Deck colony.link_telemetry ok=", link_res.get("ok"))
 	for f in 4:
 		await get_tree().process_frame
 
-	# Step 2: Switch to Orbital RTS Perspective via Terminal Command ('view.mode rts')
-	var view_res: Dictionary = cmd_term.execute_command("view.mode rts")
+	# Step 2: Switch to Orbital RTS Perspective via CommandBus ('view.mode rts')
+	var view_res: Dictionary = CommandBus.execute("view.mode rts", CommandBus.PERMISSION_ADMIN)
 	var rts_active_ok: bool = is_rts_mode and rts_cam.current
 	print("3. Perspective swap to Orbital RTS ok=", rts_active_ok, " -> ", view_res.get("output"))
 
 	# Step 3: Boost O2 Scrubbers & Overclock Hauler Fleet, then engage 50x Multi-Clock Fast-Forward
 	SimulationServer.capture_rewind_snapshot_now()
 	var saved_tick: int = SandboxClock.get_sim_tick_index()
-	var scrub_res: Dictionary = scrub_term.execute_command("colony.scrubber_boost true")
-	var fleet_res: Dictionary = cmd_term.execute_command("fleet.overclock true")
-	var speed_res: Dictionary = cmd_term.execute_command("sim.speed 50")
+	var scrub_res: Dictionary = CommandBus.execute("colony.scrubber_boost true", CommandBus.PERMISSION_USER)
+	var fleet_res: Dictionary = CommandBus.execute("fleet.overclock true", CommandBus.PERMISSION_ADMIN)
+	var speed_res: Dictionary = CommandBus.execute("sim.speed 50", CommandBus.PERMISSION_ADMIN)
 	print("4. 50x Multi-Clock engaged: sim_time_scale=", SandboxClock.get_sim_time_scale(), " | scrub_ok=", scrub_res.get("ok"), " | fleet_ok=", fleet_res.get("ok"))
 
 	# Advance 80 simulation ticks (representing rapid 50x colony production)
@@ -339,7 +355,7 @@ func _run_automated_showcase_verification() -> void:
 	print("6. Predictive Telemetry Rewind (", ticks_back, " ticks): err=", rw_err, " | Rewound O2=", o2_rewound, " kPa")
 
 	# Step 5: Switch back to 1st-Person Rover & Traverse > 4,500m across 2 OriginShifter 2048m thresholds
-	cmd_term.execute_command("view.mode fp")
+	CommandBus.execute("view.mode fp", CommandBus.PERMISSION_ADMIN)
 	for step_idx in 2:
 		fp_rig.global_position += Vector3(2300.0, 0.0, 0.0)
 		for f in 6:

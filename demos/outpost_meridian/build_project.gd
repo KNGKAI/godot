@@ -4,7 +4,7 @@ extends SceneTree
 ## Generates the SandboxSchemaRegistry, Terraforming & Mining SimModules,
 ## Branching Mission & Sequences, 16km Macro Crater WorldPartitionManifest,
 ## Hydratable Ore Hauler & Survey Drone prefabs, Dual 1st-Person + Orbital RTS rigs,
-## and the 3-track custom AnimationPlayer cutscene driving both domains simultaneously.
+## and the standard AnimationPlayer cutscene driving both domains simultaneously.
 
 const ColonySimScript = preload("res://scripts/terraforming_colony_sim.gd")
 const FleetSimScript = preload("res://scripts/mining_fleet_sim.gd")
@@ -51,7 +51,7 @@ func _build_all() -> void:
 	schema.register_actor_id(&"orbital_rts", "Top-Down Orbital RTS Command Rig (Domain B).")
 	schema.register_actor_id(&"habitat_core", "Central Meridian Habitat Dome.")
 	schema.register_marker_id(&"MarkerCommandDeck", "Habitat Command Deck console waypoint.")
-	schema.register_marker_id(&"MarkerScrubberBay", "Atmospheric Scrubber Bay terminal waypoint.")
+	schema.register_marker_id(&"MarkerScrubberBay", "Atmospheric Scrubber Bay waypoint.")
 	schema.register_marker_id(&"MarkerRoverGarage", "Crater Rover bay & telemetry rewind waypoint.")
 	schema.register_archetype_id(&"ore_hauler", "Autonomous 6-wheel regolith hauler.")
 	schema.register_archetype_id(&"survey_drone", "Low-altitude crater survey skimmer.")
@@ -130,7 +130,7 @@ func _build_all() -> void:
 	var obj1 := ObjectiveData.new()
 	obj1.objective_id = &"obj_link_telemetry"
 	obj1.title = "1. Synchronize Orbital Telemetry at Command Deck [F1]"
-	obj1.description = "Run 'colony.link_telemetry' on the Command Deck terminal."
+	obj1.description = "Press 1 to run colony.link_telemetry."
 	obj1.required = true
 	var c_linked := CondStateEquals.new()
 	c_linked.key = &"mission.telemetry_linked"
@@ -140,7 +140,7 @@ func _build_all() -> void:
 	var obj2a := ObjectiveData.new()
 	obj2a.objective_id = &"obj_boost_scrubbers"
 	obj2a.title = "2A. [Atmosphere Branch] Activate O2 Scrubber Overdrive [F2]"
-	obj2a.description = "Run 'colony.scrubber_boost true' on the Scrubber Bay terminal."
+	obj2a.description = "Press 2 to run colony.scrubber_boost true."
 	obj2a.required = false
 	var c_scrub := CondStateEquals.new()
 	c_scrub.key = &"colony.scrubber_overdrive"
@@ -150,7 +150,7 @@ func _build_all() -> void:
 	var obj2b := ObjectiveData.new()
 	obj2b.objective_id = &"obj_overclock_fleet"
 	obj2b.title = "2B. [Fleet Branch] Overclock Crater Mining Fleet [F1]"
-	obj2b.description = "Run 'fleet.overclock true' on the Command Deck Admin Console."
+	obj2b.description = "Press 3 to run fleet.overclock true."
 	obj2b.required = false
 	var c_fleet := CondStateEquals.new()
 	c_fleet.key = &"fleet.convoy_overclock"
@@ -567,61 +567,28 @@ func _build_all() -> void:
 	var anim := Animation.new()
 	anim.length = 2.0
 
-	var tr_state := anim.add_track(Animation.TYPE_WORLD_STATE)
-	anim.track_set_path(tr_state, NodePath("WorldState:colony.dome_beacon_energy"))
+	var tr_state := anim.add_track(Animation.TYPE_VALUE)
+	anim.track_set_path(tr_state, NodePath(".:dome_beacon_energy"))
 	anim.track_insert_key(tr_state, 0.0, 0.6)
 	anim.track_insert_key(tr_state, 1.5, 2.5)
 
-	var tr_event := anim.add_track(Animation.TYPE_EVENT_BUS)
-	anim.track_set_path(tr_event, NodePath("EventBus:colony.telemetry_linked"))
-	anim.event_bus_track_insert_key(tr_event, 0.2, &"colony.telemetry_linked", {"cutscene": true})
+	var tr_event := anim.add_track(Animation.TYPE_METHOD)
+	anim.track_set_path(tr_event, NodePath("."))
+	anim.track_insert_key(tr_event, 0.2, {"method": &"_emit_cue", "args": [&"colony.telemetry_linked", {"cutscene": true}]})
 
-	var tr_cmd_fp := anim.add_track(Animation.TYPE_ACTOR_COMMAND)
-	anim.track_set_path(tr_cmd_fp, NodePath("ActorRegistry:commander_fp"))
-	anim.actor_command_track_insert_key(tr_cmd_fp, 0.05, &"commander_fp", &"camera.cutscene_zoom", {"fov": 48.0, "marker_id": &"MarkerCommandDeck"})
+	var tr_cmd_fp := anim.add_track(Animation.TYPE_METHOD)
+	anim.track_set_path(tr_cmd_fp, NodePath("."))
+	anim.track_insert_key(tr_cmd_fp, 0.05, {"method": &"_actor_cue", "args": [&"commander_fp", &"camera.cutscene_zoom", {"fov": 48.0, "marker_id": &"MarkerCommandDeck"}]})
 
-	var tr_cmd_rts := anim.add_track(Animation.TYPE_ACTOR_COMMAND)
-	anim.track_set_path(tr_cmd_rts, NodePath("ActorRegistry:orbital_rts"))
-	anim.actor_command_track_insert_key(tr_cmd_rts, 0.05, &"orbital_rts", &"camera.cutscene_zoom", {"ortho_size": 20.0, "marker_id": &"MarkerCommandDeck"})
+	var tr_cmd_rts := anim.add_track(Animation.TYPE_METHOD)
+	anim.track_set_path(tr_cmd_rts, NodePath("."))
+	anim.track_insert_key(tr_cmd_rts, 0.05, {"method": &"_actor_cue", "args": [&"orbital_rts", &"camera.cutscene_zoom", {"ortho_size": 20.0, "marker_id": &"MarkerCommandDeck"}]})
 
 	var lib := AnimationLibrary.new()
 	lib.add_animation(&"colony_quota_cutscene", anim)
 	anim_player.add_animation_library(&"", lib)
 	main.add_child(anim_player)
 	anim_player.owner = main
-
-	# Three Diegetic 3D Terminals
-	var cmd_term := TerminalDisplay3D.new()
-	cmd_term.name = "CommandDeckTerminal"
-	cmd_term.title = "ORBITAL COMMAND DECK [ADMIN: colony.*, fleet.*, view.*, sim.*]"
-	cmd_term.position = Vector3(0.0, 1.65, -9.0)
-	cmd_term.screen_size = Vector2(2.4, 1.4)
-	cmd_term.permission_tier = CommandBus.PERMISSION_ADMIN
-	cmd_term.actor_path = NodePath("../CommanderFP/SandboxActor")
-	main.add_child(cmd_term)
-	cmd_term.owner = main
-
-	var scrub_term := TerminalDisplay3D.new()
-	scrub_term.name = "ScrubberBayTerminal"
-	scrub_term.title = "ATMOSPHERIC SCRUBBER BAY [USER: colony.scrubber_boost]"
-	scrub_term.position = Vector3(-12.0, 1.65, -7.0)
-	scrub_term.screen_size = Vector2(2.0, 1.2)
-	scrub_term.permission_tier = CommandBus.PERMISSION_USER
-	var scrub_ns: Array[StringName] = [&"colony", &"help"]
-	scrub_term.allowed_namespaces = scrub_ns
-	scrub_term.actor_path = NodePath("../CommanderFP/SandboxActor")
-	main.add_child(scrub_term)
-	scrub_term.owner = main
-
-	var rewind_term := TerminalDisplay3D.new()
-	rewind_term.name = "RoverTelemetryTerminal"
-	rewind_term.title = "PREDICTIVE TELEMETRY & ROVER BAY [ADMIN: sim.rewind, sim.speed]"
-	rewind_term.position = Vector3(12.0, 1.65, -7.0)
-	rewind_term.screen_size = Vector2(2.1, 1.25)
-	rewind_term.permission_tier = CommandBus.PERMISSION_ADMIN
-	rewind_term.actor_path = NodePath("../CommanderFP/SandboxActor")
-	main.add_child(rewind_term)
-	rewind_term.owner = main
 
 	# 2D Telemetry HUD Overlay
 	var hud := CanvasLayer.new()

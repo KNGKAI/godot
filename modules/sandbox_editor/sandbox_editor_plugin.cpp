@@ -5,10 +5,8 @@
 #include "sandbox_export_plugin.h"
 #include "sandbox_inspector_plugin.h"
 
-#include "modules/sandbox_narrative/mission_data.h"
-
 bool SandboxEditorPlugin::handles(Object *p_object) const {
-	return Object::cast_to<MissionData>(p_object) || Object::cast_to<SequenceData>(p_object);
+	return p_object && (p_object->is_class("MissionData") || p_object->is_class("SequenceData"));
 }
 
 void SandboxEditorPlugin::edit(Object *p_object) {

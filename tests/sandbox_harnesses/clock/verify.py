@@ -1,4 +1,4 @@
-"""Measure Gate 1 on Windows with Jolt, the active audio output and a rendered terminal."""
+"""Measure Gate 1 on Windows with Jolt, the active audio output and a rendered text field."""
 
 import argparse
 import ctypes
@@ -79,7 +79,7 @@ def type_keys(hwnd, pid, feedback):
         if not user32.PostMessageW(hwnd, 0x101, vk, key_data | 0xC0000000):
             raise ctypes.WinError(ctypes.get_last_error())
         if edit["text"] != KEYS[: index + 1] or draw["text"] != edit["text"]:
-            raise RuntimeError(f"Incorrect terminal edit at key {index + 1}: {edit}, {draw}")
+            raise RuntimeError(f"Incorrect text field edit at key {index + 1}: {edit}, {draw}")
         samples.append({
             "key": char,
             "frame": draw["frame"],
@@ -134,11 +134,11 @@ def measure(engine, directory, mode, env, feedback):
         "audio_device": report["audio_driver"] != "Dummy",
         "audio_scale": report["audio_scale_min"] == report["audio_scale_max"] == report["player_pitch"] == 1,
         "audio_playhead": report["audio_playing"] and abs(audio_rate - 1) < 0.01,
-        "terminal_edits": report["terminal_engaged"] and report["terminal_text"] == KEYS,
+        "field_edits": report["field_engaged"] and report["field_text"] == KEYS,
         "visible_command_line_changed": report["command_region_changed_pixels"] > 128,
         "distinct_draws": len({s["frame"] for s in samples}) == len(KEYS),
-        "terminal_input_under_16_6_ms": edit_max < 16.6,
-        "terminal_post_draw_under_16_6_ms": draw_max < 16.6,
+        "field_input_under_16_6_ms": edit_max < 16.6,
+        "field_post_draw_under_16_6_ms": draw_max < 16.6,
     }
     report.update({"elapsed_seconds": elapsed, "sim_seconds_per_second": sim_rate, "physics_hz": physics_hz,
                    "audio_seconds_per_second": audio_rate, "max_edit_ms": edit_max, "max_post_draw_ms": draw_max,

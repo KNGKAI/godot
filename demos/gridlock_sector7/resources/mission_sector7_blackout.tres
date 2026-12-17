@@ -10,7 +10,7 @@ expected = true
 [sub_resource type="ObjectiveData" id="ObjectiveData_nbtue"]
 objective_id = &"obj_diagnose_kiosk"
 title = "1. Run Diagnostic at Street Kiosk [F1]"
-description = "Engage the Street Corner Kiosk and run 'power.diagnose'."
+description = "Press 1 to run power.diagnose."
 complete_condition = SubResource("CondStateEquals_g27vh")
 
 [sub_resource type="CondStateEquals" id="CondStateEquals_sll1x"]
@@ -27,7 +27,7 @@ children = Array[SandboxCondition]([SubResource("CondStateEquals_sll1x"), SubRes
 [sub_resource type="ObjectiveData" id="ObjectiveData_vvud2"]
 objective_id = &"obj_open_coolant_valve"
 title = "2A. [Repair Route] Open Cryo-Coolant Valve [F3]"
-description = "Engage the Coolant Valve terminal and run 'power.coolant true'."
+description = "Press 2 to run power.coolant true."
 required = false
 complete_condition = SubResource("CondAny_xdur3")
 
@@ -41,7 +41,7 @@ children = Array[SandboxCondition]([SubResource("CondStateEquals_kfi22"), SubRes
 [sub_resource type="ObjectiveData" id="ObjectiveData_sm2tn"]
 objective_id = &"obj_vent_corp_grid"
 title = "2B. [Hack Route] Shunt Load at Admin Console [F2]"
-description = "Engage the Substation Admin Console and run 'power.vent_corp'."
+description = "Press 3 to run power.vent_corp."
 required = false
 complete_condition = SubResource("CondAny_vh42q")
 

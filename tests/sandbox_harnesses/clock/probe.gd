@@ -14,7 +14,7 @@ var min_audio_scale := INF
 var max_audio_scale := 0.0
 var sample_count := 0
 var feedback := PacketPeerUDP.new()
-var terminal := TerminalDisplay3D.new()
+var field := LineEdit.new()
 
 func sample() -> Dictionary:
 	return {
@@ -38,15 +38,8 @@ func _process(_delta: float) -> void:
 func _ready() -> void:
 	call_deferred("run")
 
-func screen_pixel(terminal_pixel: Vector2) -> Vector2:
-	var uv := terminal_pixel / Vector2(terminal.resolution)
-	var point := Vector3((uv.x - 0.5) * terminal.screen_size.x, (0.5 - uv.y) * terminal.screen_size.y, 0)
-	return $Camera.unproject_position(terminal.get_screen().to_global(point))
-
 func capture_command_line() -> Image:
-	var rect := terminal.get_command_line().get_global_rect()
-	var pixels := Rect2i(Rect2(screen_pixel(rect.position), screen_pixel(rect.end) - screen_pixel(rect.position)))
-	return get_viewport().get_texture().get_image().get_region(pixels)
+	return get_viewport().get_texture().get_image().get_region(Rect2i(field.get_global_rect()))
 
 func changed_pixels(first: Image, last: Image) -> int:
 	var count := 0
@@ -68,8 +61,10 @@ func run() -> void:
 	SandboxClock.sim_time_scale = 50.0 if mode == "fast" else 0.0
 	SandboxClock.sim_paused = mode == "paused"
 	var init_started := Time.get_ticks_usec()
-	add_child(terminal)
-	var terminal_init_usec := Time.get_ticks_usec() - init_started
+	field.size = Vector2(640, 48)
+	add_child(field)
+	field.grab_focus()
+	var field_init_usec := Time.get_ticks_usec() - init_started
 
 	var tone := AudioStreamWAV.new()
 	tone.format = AudioStreamWAV.FORMAT_8_BITS
@@ -82,12 +77,12 @@ func run() -> void:
 	$Audio.stream = tone
 	$Audio.play()
 	await get_tree().create_timer(1.5).timeout
-	if terminal.engage() != OK or not module_rid.is_valid():
+	if not field.has_focus() or not module_rid.is_valid():
 		get_tree().quit(1)
 		return
 	await RenderingServer.frame_post_draw
 	var initial_pixels := capture_command_line()
-	terminal.get_command_line().text_changed.connect(on_text_changed)
+	field.text_changed.connect(on_text_changed)
 	var before := sample()
 	print("GATE1 ", JSON.stringify({"event": "ready", "window": DisplayServer.window_get_native_handle(DisplayServer.WINDOW_HANDLE)}))
 	await get_tree().create_timer(7.0).timeout
@@ -103,12 +98,12 @@ func run() -> void:
 		"display": DisplayServer.get_name(), "renderer": RenderingServer.get_current_rendering_method(),
 		"render_driver": RenderingServer.get_current_rendering_driver_name(), "gpu": RenderingServer.get_video_adapter_name(),
 		"resolution": get_viewport().size, "version": Engine.get_version_info().string,
-		"terminal_text": terminal.get_command_line().text, "terminal_engaged": terminal.is_engaged(),
-		"terminal_first_attach_usec": terminal_init_usec,
+		"field_text": field.text, "field_engaged": field.has_focus(),
+		"field_first_attach_usec": field_init_usec,
 		"command_region_changed_pixels": changed_pixels(initial_pixels, capture_command_line()),
 	}))
 	SimulationServer.unregister_module(module_rid)
-	terminal.disengage()
+	field.release_focus()
 	get_tree().quit()
 
 func on_text_changed(value: String) -> void:

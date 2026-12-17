@@ -10,7 +10,7 @@ expected = true
 [sub_resource type="ObjectiveData" id="ObjectiveData_cq6o2"]
 objective_id = &"obj_link_telemetry"
 title = "1. Synchronize Orbital Telemetry at Command Deck [F1]"
-description = "Run 'colony.link_telemetry' on the Command Deck terminal."
+description = "Press 1 to run colony.link_telemetry."
 complete_condition = SubResource("CondStateEquals_ebrdc")
 
 [sub_resource type="CondStateEquals" id="CondStateEquals_isdwg"]
@@ -36,7 +36,7 @@ children = Array[SandboxCondition]([SubResource("CondStateEquals_isdwg"), SubRes
 [sub_resource type="ObjectiveData" id="ObjectiveData_elq4d"]
 objective_id = &"obj_boost_scrubbers"
 title = "2A. [Atmosphere Branch] Activate O2 Scrubber Overdrive [F2]"
-description = "Run 'colony.scrubber_boost true' on the Scrubber Bay terminal."
+description = "Press 2 to run colony.scrubber_boost true."
 required = false
 complete_condition = SubResource("CondAny_v8df6")
 
@@ -50,7 +50,7 @@ children = Array[SandboxCondition]([SubResource("CondStateEquals_ow8ig"), SubRes
 [sub_resource type="ObjectiveData" id="ObjectiveData_xeui0"]
 objective_id = &"obj_overclock_fleet"
 title = "2B. [Fleet Branch] Overclock Crater Mining Fleet [F1]"
-description = "Run 'fleet.overclock true' on the Command Deck Admin Console."
+description = "Press 3 to run fleet.overclock true."
 required = false
 complete_condition = SubResource("CondAny_ewa2b")
 

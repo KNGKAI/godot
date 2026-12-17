@@ -3,7 +3,6 @@ extends CharacterBody3D
 
 ## First-person / free-cam field technician controller for Gridlock: Sector 7.
 ## Responds to SandboxActor signals (control_lock_requested, teleport_requested, action_requested)
-## and can board/unboard the service van or interact with diegetic 3D terminals.
 
 @export var move_speed: float = 9.0
 @export var sprint_speed: float = 22.0

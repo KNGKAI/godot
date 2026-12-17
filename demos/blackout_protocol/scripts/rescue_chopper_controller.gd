@@ -2,7 +2,7 @@ class_name RescueChopperController
 extends CharacterBody3D
 
 ## High-Speed Rescue-1 Helicopter Rig (90 m/s Cruise, 3.5s StreamingInvoker Lookahead).
-## Includes an in-cockpit diegetic 3D terminal (ChopperCockpitTerminal) and responds to
+## Responds to
 ## SandboxActor signals (control_lock_requested, teleport_requested, action_requested).
 
 @export var cruise_speed: float = 38.0

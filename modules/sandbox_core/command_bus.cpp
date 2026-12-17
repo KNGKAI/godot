@@ -253,7 +253,7 @@ bool CommandBus::has_command(const StringName &p_name) const {
 }
 
 Dictionary CommandBus::execute(const String &p_command_line, PermissionLevel p_caller_permission, const StringName &p_caller_id, const TypedArray<StringName> &p_allowed_namespaces) {
-	// Security §5: 512-byte buffer cap against terminal DoS / injection.
+	// Security §5: 512-byte buffer cap for command input.
 	if (p_command_line.length() > MAX_COMMAND_BUFFER_BYTES || p_command_line.utf8().length() > MAX_COMMAND_BUFFER_BYTES) {
 		_record_audit(p_caller_id, p_caller_permission, p_command_line.substr(0, 64), false, ERR_INVALID_DATA);
 		return _make_result(false, "Command exceeds 512-byte maximum length.", ERR_INVALID_DATA);
@@ -306,10 +306,10 @@ Dictionary CommandBus::execute_args(const StringName &p_command_name, const Arra
 		return _make_result(false, "Command rate limit exceeded.", ERR_BUSY);
 	}
 
-	// Check namespace whitelist if specified on the terminal instance.
+	// Check namespace whitelist if supplied by the caller.
 	if (!is_namespace_allowed(p_command_name, p_allowed_namespaces)) {
 		_record_audit(p_caller_id, p_caller_permission, audit_cmd, false, ERR_UNAUTHORIZED);
-		return _make_result(false, vformat("Namespace '%s' is not permitted on this terminal.", String(p_command_name).get_slice(".", 0)), ERR_UNAUTHORIZED);
+		return _make_result(false, vformat("Namespace '%s' is not permitted for this caller.", String(p_command_name).get_slice(".", 0)), ERR_UNAUTHORIZED);
 	}
 
 	HashMap<StringName, CommandSchema>::ConstIterator it = commands.find(p_command_name);

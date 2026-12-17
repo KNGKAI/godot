@@ -1,7 +1,12 @@
+#include "modules/modules_enabled.gen.h"
 #include "sandbox_editor_dock.h"
 
+#ifdef MODULE_SANDBOX_STREAMING_ENABLED
 #include "sandbox_hlod_baker.h"
+#endif
+#ifdef MODULE_SANDBOX_NARRATIVE_ENABLED
 #include "sandbox_narrative_graph_editor.h"
+#endif
 
 #include "core/input/input_event.h"
 #include "core/io/resource_loader.h"
@@ -28,7 +33,19 @@
 #include "scene/gui/tree.h"
 #include "scene/resources/image_texture.h"
 
-static constexpr const char *asset_types[] = { "MissionData", "SequenceData", "SimModule", "SandboxSchemaRegistry", "WorldPartitionManifest" };
+static constexpr const char *asset_types[] = {
+	"SandboxSchemaRegistry",
+#ifdef MODULE_SANDBOX_NARRATIVE_ENABLED
+	"MissionData",
+	"SequenceData",
+#endif
+#ifdef MODULE_SANDBOX_SIM_ENABLED
+	"SimModule",
+#endif
+#ifdef MODULE_SANDBOX_STREAMING_ENABLED
+	"WorldPartitionManifest",
+#endif
+};
 
 void SandboxEditorDock::_scan(EditorFileSystemDirectory *p_dir) {
 	if (!p_dir) {
@@ -128,11 +145,13 @@ void SandboxEditorDock::_create_asset(const String &p_path) {
 }
 
 void SandboxEditorDock::edit(const Ref<Resource> &p_resource) {
+#ifdef MODULE_SANDBOX_NARRATIVE_ENABLED
 	graph->edit(p_resource);
 	if (p_resource.is_valid()) {
 		tabs->set_current_tab(1);
 		make_visible();
 	}
+#endif
 }
 
 void SandboxEditorDock::set_bridge(const Ref<SandboxEditorDebuggerPlugin> &p_bridge) {
@@ -162,11 +181,15 @@ void SandboxEditorDock::_select_session(int p_idx) {
 	// Index zero is the offline row. Real debugger session IDs start at zero.
 	session = p_idx > 0 ? sessions->get_item_id(p_idx) : -1;
 	command->set_editable(session >= 0);
+#ifdef MODULE_SANDBOX_NARRATIVE_ENABLED
 	graph->clear_trace();
+#endif
 	metrics->clear();
+#ifdef MODULE_SANDBOX_STREAMING_ENABLED
 	layers->clear();
 	cell_layers.clear();
 	heatmap->set_texture(Ref<Texture2D>());
+#endif
 	output->clear();
 	suggestions->clear();
 	command->clear();
@@ -177,9 +200,13 @@ void SandboxEditorDock::_packet(const String &p_message, const Array &p_data, in
 	if (p_session != session) {
 		return;
 	}
+#ifdef MODULE_SANDBOX_NARRATIVE_ENABLED
 	if (p_message == "sandbox:narrative_trace" && p_data.size() == 4) {
 		graph->apply_trace(p_data);
-	} else if (p_message == "sandbox:telemetry" && p_data.size() == 1 && p_data[0].get_type() == Variant::DICTIONARY) {
+		return;
+	}
+#endif
+	if (p_message == "sandbox:telemetry" && p_data.size() == 1 && p_data[0].get_type() == Variant::DICTIONARY) {
 		_display_snapshot(p_data[0]);
 	} else if (p_message == "sandbox:result" && p_data.size() == 1 && p_data[0].get_type() == Variant::DICTIONARY) {
 		const Dictionary result = p_data[0];
@@ -229,6 +256,7 @@ void SandboxEditorDock::_display_snapshot(const Dictionary &p_data) {
 		}
 	}
 	metrics->get_vscroll_bar()->set_value(scroll);
+#ifdef MODULE_SANDBOX_STREAMING_ENABLED
 	const String previous = layers->get_text();
 	cell_layers = p_data.get("cells", Dictionary());
 	layers->clear();
@@ -241,6 +269,7 @@ void SandboxEditorDock::_display_snapshot(const Dictionary &p_data) {
 		}
 	}
 	_display_heatmap(layers->get_selected());
+#endif
 }
 
 void SandboxEditorDock::_display_heatmap(int p_idx) {
@@ -417,18 +446,21 @@ SandboxEditorDock::SandboxEditorDock() {
 	assets->set_v_size_flags(SIZE_EXPAND_FILL);
 	browser->add_child(assets);
 	assets->connect("item_activated", callable_mp(this, &SandboxEditorDock::_open_asset));
+#ifdef MODULE_SANDBOX_NARRATIVE_ENABLED
 	graph = memnew(SandboxNarrativeGraphEditor);
 	tabs->add_child(graph);
 	tabs->set_tab_title(1, TTR("Narrative Flow"));
 	graph->connect("resource_selected", callable_mp(this, &SandboxEditorDock::_inspect_resource));
+#endif
 	VBoxContainer *live = memnew(VBoxContainer);
 	tabs->add_child(live);
-	tabs->set_tab_title(2, TTR("Live State"));
+	tabs->set_tab_title(tabs->get_tab_count() - 1, TTR("Live State"));
 	metrics = memnew(Tree);
 	live->add_child(metrics);
 	metrics->set_columns(2);
 	metrics->set_hide_root(true);
 	metrics->set_v_size_flags(Control::SIZE_EXPAND_FILL);
+#ifdef MODULE_SANDBOX_STREAMING_ENABLED
 	layers = memnew(OptionButton);
 	live->add_child(layers);
 	layers->connect("item_selected", callable_mp(this, &SandboxEditorDock::_display_heatmap));
@@ -440,10 +472,11 @@ SandboxEditorDock::SandboxEditorDock() {
 	heatmap->set_texture_filter(CanvasItem::TEXTURE_FILTER_NEAREST);
 	heatmap->set_tooltip_text(TTR("Resident cells by X/Z coordinate. Gray: loading, blue: proxy, green: mid, amber: high."));
 	tabs->add_child(memnew(SandboxHLODBaker));
-	tabs->set_tab_title(3, TTR("HLOD Baker"));
+	tabs->set_tab_title(tabs->get_tab_count() - 1, TTR("HLOD Baker"));
+#endif
 	VBoxContainer *console = memnew(VBoxContainer);
 	tabs->add_child(console);
-	tabs->set_tab_title(4, TTR("Console"));
+	tabs->set_tab_title(tabs->get_tab_count() - 1, TTR("Console"));
 	output = memnew(RichTextLabel);
 	console->add_child(output);
 	output->set_v_size_flags(Control::SIZE_EXPAND_FILL);

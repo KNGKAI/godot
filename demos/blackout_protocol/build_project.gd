@@ -4,7 +4,7 @@ extends SceneTree
 ## Generates the SandboxSchemaRegistry, 3 concurrent SimModules (Weather, Fire, Evacuation),
 ## Branching Emergency Response Mission & Sequences, 24 Coastal Meso/Macro Partition Cells,
 ## 400-Agent Hydratable Fire Truck & Evacuation Sedan prefabs, Rescue-1 Helicopter with
-## In-Cockpit Diegetic Terminal, and the 3-track FLIR cutscene.
+## keyboard dispatch, and the 3-track FLIR cutscene.
 
 const WeatherSimScript = preload("res://scripts/weather_storm_sim.gd")
 const FireSimScript = preload("res://scripts/fire_spread_sim.gd")
@@ -135,8 +135,8 @@ func _build_all() -> void:
 
 	var obj1 := ObjectiveData.new()
 	obj1.objective_id = &"obj_radar_sweep"
-	obj1.title = "1. Link Airborne Doppler & Thermal Radar (Cockpit CLI)"
-	obj1.description = "Run 'dispatch.radar_sweep' on the Rescue-1 Cockpit Terminal."
+	obj1.title = "1. Link Airborne Doppler & Thermal Radar"
+	obj1.description = "Press 1 to run dispatch.radar_sweep."
 	obj1.required = true
 	var c_radar := CondStateEquals.new()
 	c_radar.key = &"mission.radar_linked"
@@ -146,7 +146,7 @@ func _build_all() -> void:
 	var obj2a := ObjectiveData.new()
 	obj2a.objective_id = &"obj_suppress_fires"
 	obj2a.title = "2A. [Fire Suppression] Deploy Fire Brigades or Aerial Drop [F2]"
-	obj2a.description = "Run 'dispatch.fire_trucks true' or 'dispatch.airdrop' to suppress the refinery fires."
+	obj2a.description = "Press 2 for trucks or 3 for an aerial drop."
 	obj2a.required = false
 	var c_trucks := CondStateEquals.new()
 	c_trucks.key = &"fire.trucks_dispatched"
@@ -158,7 +158,7 @@ func _build_all() -> void:
 	var obj2b := ObjectiveData.new()
 	obj2b.objective_id = &"obj_evac_and_floodgates"
 	obj2b.title = "2B. [Civil Defense] Open Highway Contraflow & Seawall Gates [F1/F3]"
-	obj2b.description = "Run 'dispatch.contraflow true' and 'weather.floodgate true'."
+	obj2b.description = "Press 4 for contraflow and 5 to open the gates."
 	obj2b.required = false
 	var c_contra := CondStateEquals.new()
 	c_contra.key = &"evac.contraflow_active"
@@ -483,7 +483,7 @@ func _build_all() -> void:
 	main.add_child(m_sea)
 	m_sea.owner = main
 
-	# Rescue-1 Helicopter Rig (90 m/s Flight + StreamingInvoker + In-Cockpit TerminalDisplay3D)
+	# Rescue-1 Helicopter Rig (90 m/s Flight + StreamingInvoker)
 	var chopper := CharacterBody3D.new()
 	chopper.name = "RescueChopper"
 	chopper.set_script(ChopperScript)
@@ -530,59 +530,24 @@ func _build_all() -> void:
 	chopper.add_child(c_invoker)
 	c_invoker.owner = main
 
-	# In-Cockpit Diegetic 3D Terminal mounted inside Rescue-1
-	var cockpit_term := TerminalDisplay3D.new()
-	cockpit_term.name = "ChopperCockpitTerminal"
-	cockpit_term.title = "RESCUE-1 TACTICAL MFD [USER: dispatch.radar_sweep, dispatch.airdrop, dispatch.fire_trucks]"
-	cockpit_term.position = Vector3(-0.75, -0.35, -1.8)
-	cockpit_term.rotation_degrees = Vector3(-12.0, 18.0, 0.0)
-	cockpit_term.screen_size = Vector2(1.1, 0.68)
-	cockpit_term.permission_tier = CommandBus.PERMISSION_USER
-	var cockpit_ns: Array[StringName] = [&"dispatch", &"stream", &"bubble", &"help"]
-	cockpit_term.allowed_namespaces = cockpit_ns
-	cockpit_term.actor_path = NodePath("../SandboxActor")
-	chopper.add_child(cockpit_term)
-	cockpit_term.owner = main
-
-	# Rooftop HQ Admin Terminal & Seawall Floodgate Admin Terminal
-	var hq_term := TerminalDisplay3D.new()
-	hq_term.name = "DispatchHQTerminal"
-	hq_term.title = "COASTAL DISPATCH HQ [ADMIN: dispatch.contraflow, sim.speed, sim.rewind]"
-	hq_term.position = Vector3(2.2, 18.0, -3.5)
-	hq_term.screen_size = Vector2(2.2, 1.3)
-	hq_term.permission_tier = CommandBus.PERMISSION_ADMIN
-	hq_term.actor_path = NodePath("../RescueChopper/SandboxActor")
-	main.add_child(hq_term)
-	hq_term.owner = main
-
-	var seawall_term := TerminalDisplay3D.new()
-	seawall_term.name = "SeawallTerminal"
-	seawall_term.title = "HARBOR SEAWALL CONTROL [ADMIN: weather.floodgate]"
-	seawall_term.position = Vector3(180.0, 16.0, 8.0)
-	seawall_term.screen_size = Vector2(2.2, 1.3)
-	seawall_term.permission_tier = CommandBus.PERMISSION_ADMIN
-	seawall_term.actor_path = NodePath("../RescueChopper/SandboxActor")
-	main.add_child(seawall_term)
-	seawall_term.owner = main
-
 	# 3-Track Cutscene AnimationPlayer (city_saved_cutscene)
 	var anim_player := AnimationPlayer.new()
 	anim_player.name = "CutsceneAnimationPlayer"
 	var anim := Animation.new()
 	anim.length = 2.0
 
-	var tr_state := anim.add_track(Animation.TYPE_WORLD_STATE)
-	anim.track_set_path(tr_state, NodePath("WorldState:weather.rain_intensity"))
+	var tr_state := anim.add_track(Animation.TYPE_VALUE)
+	anim.track_set_path(tr_state, NodePath(".:rain_intensity"))
 	anim.track_insert_key(tr_state, 0.0, 0.45)
 	anim.track_insert_key(tr_state, 1.5, 0.1)
 
-	var tr_event := anim.add_track(Animation.TYPE_EVENT_BUS)
-	anim.track_set_path(tr_event, NodePath("EventBus:evac.corridor_secured"))
-	anim.event_bus_track_insert_key(tr_event, 0.2, &"evac.corridor_secured", {"cutscene": true})
+	var tr_event := anim.add_track(Animation.TYPE_METHOD)
+	anim.track_set_path(tr_event, NodePath("."))
+	anim.track_insert_key(tr_event, 0.2, {"method": &"_emit_cue", "args": [&"evac.corridor_secured", {"cutscene": true}]})
 
-	var tr_cmd := anim.add_track(Animation.TYPE_ACTOR_COMMAND)
-	anim.track_set_path(tr_cmd, NodePath("ActorRegistry:rescue_chopper"))
-	anim.actor_command_track_insert_key(tr_cmd, 0.05, &"rescue_chopper", &"chopper.flir_zoom", {"fov": 46.0, "marker_id": &"MarkerRefineryFire"})
+	var tr_cmd := anim.add_track(Animation.TYPE_METHOD)
+	anim.track_set_path(tr_cmd, NodePath("."))
+	anim.track_insert_key(tr_cmd, 0.05, {"method": &"_actor_cue", "args": [&"rescue_chopper", &"chopper.flir_zoom", {"fov": 46.0, "marker_id": &"MarkerRefineryFire"}]})
 
 	var lib := AnimationLibrary.new()
 	lib.add_animation(&"city_saved_cutscene", anim)

@@ -1,10 +1,11 @@
 #pragma once
 
+#include "modules/modules_enabled.gen.h"
+
 #include "../sandbox_export_plugin.h"
 #include "../sandbox_inspector_plugin.h"
 
 #include "core/config/project_settings.h"
-#include "editor/animation/animation_track_editor.h"
 #include "scene/3d/camera_3d.h"
 #include "scene/3d/marker_3d.h"
 #include "scene/gui/button.h"
@@ -14,9 +15,13 @@
 #include "scene/main/window.h"
 #include "tests/test_macros.h"
 
+#ifdef MODULE_SANDBOX_NARRATIVE_ENABLED
 #include "modules/sandbox_narrative/mission_data.h"
 #include "modules/sandbox_narrative/sandbox_actor.h"
+#endif
+#ifdef MODULE_SANDBOX_SIM_ENABLED
 #include "modules/sandbox_sim/sim_module.h"
+#endif
 
 namespace TestSandboxEditorSchema {
 
@@ -26,6 +31,7 @@ public:
 	using SandboxExportPlugin::_customize_resource;
 };
 
+#ifdef MODULE_SANDBOX_SIM_ENABLED
 class DeclaredSchemaModule : public SimModule {
 public:
 	Dictionary get_declared_schema() const override {
@@ -50,7 +56,9 @@ TEST_CASE("[SandboxEditor][Gate8] Discovery follows the lifetime of loaded modul
 	module.unref();
 	CHECK_FALSE(SandboxInspectorPlugin::discover_schema(nullptr)->has_state_key("sandbox_picker_probe.discovered"));
 }
+#endif
 
+#ifdef MODULE_SANDBOX_NARRATIVE_ENABLED
 TEST_CASE("[SandboxEditor][Gate8] Release customization strips only the exported graph layout") {
 	Ref<ExportCallbacks> plugin;
 	plugin.instantiate();
@@ -77,6 +85,7 @@ TEST_CASE("[SandboxEditor][Gate8] Release customization strips only the exported
 	CHECK(export_sequence->get_editor_graph_meta().is_empty());
 	CHECK(sequence->get_editor_graph_meta() == meta);
 }
+#endif
 
 TEST_CASE("[Editor][SandboxEditor][Gate8] Typed search groups names and flags missing, deprecated and incompatible keys") {
 	Ref<SandboxSchemaRegistry> schema;
@@ -93,14 +102,14 @@ TEST_CASE("[Editor][SandboxEditor][Gate8] Typed search groups names and flags mi
 	CHECK(results[0] == "power.sector_a.load");
 	CHECK(results[1] == "power.sector_a.label");
 
-	Ref<CondStateRange> range;
-	range.instantiate();
-	range->set_key("power.sector_a.label");
+	Ref<Resource> binding;
+	binding.instantiate();
+	binding->set_name("power.sector_a.label");
 	Ref<SandboxInspectorPlugin> plugin;
 	plugin.instantiate();
 	SandboxIdPickerProperty *picker = memnew(SandboxIdPickerProperty);
 	picker->setup(plugin.ptr(), hint, schema);
-	picker->set_object_and_property(range.ptr(), SNAME("key"));
+	picker->set_object_and_property(binding.ptr(), SNAME("resource_name"));
 	picker->update_property();
 	TypedArray<Node> buttons = picker->find_children("*", "Button", true, false);
 	bool mismatch_on_field = false;
@@ -139,22 +148,23 @@ TEST_CASE("[Editor][SandboxEditor][Gate8] Typed search groups names and flags mi
 	up->set_keycode(Key::UP);
 	filter->emit_signal(SceneStringName(gui_input), up);
 	CHECK(tree->get_selected() == load);
-	picker->connect(SNAME("property_changed"), Callable(range.ptr(), SNAME("set")).unbind(2));
+	picker->connect(SNAME("property_changed"), Callable(binding.ptr(), SNAME("set")).unbind(2));
 	Variant strict = GLOBAL_GET("sandbox/schema/strict_mode");
 	ProjectSettings::get_singleton()->set_setting("sandbox/schema/strict_mode", true);
 	filter->emit_signal(SNAME("text_submitted"), "missing.key");
-	CHECK(range->get_key() == SNAME("power.sector_a.label"));
+	CHECK(binding->get_name() == SNAME("power.sector_a.label"));
 	filter->emit_signal(SNAME("text_submitted"), "PWSAL");
-	CHECK(range->get_key() == SNAME("power.sector_a.load"));
+	CHECK(binding->get_name() == SNAME("power.sector_a.load"));
 	ProjectSettings::get_singleton()->set_setting("sandbox/schema/strict_mode", false);
 	filter->emit_signal(SNAME("text_changed"), "unregistered");
 	filter->emit_signal(SNAME("text_submitted"), "unregistered");
-	CHECK(range->get_key() == SNAME("unregistered"));
+	CHECK(binding->get_name() == SNAME("unregistered"));
 	ProjectSettings::get_singleton()->set_setting("sandbox/schema/strict_mode", strict);
 	memdelete(picker);
 }
 
-TEST_CASE("[Editor][SandboxEditor][Gate8] An armed timeline picker resolves the actor or marker at the viewport click") {
+#ifdef MODULE_SANDBOX_NARRATIVE_ENABLED
+TEST_CASE("[Editor][SandboxEditor][Gate8] An armed property picker resolves the actor or marker at the viewport click") {
 	SceneTree *tree = SceneTree::get_singleton();
 	Node3D *scene = memnew(Node3D);
 	tree->get_root()->add_child(scene);
@@ -171,37 +181,27 @@ TEST_CASE("[Editor][SandboxEditor][Gate8] An armed timeline picker resolves the 
 	marker->set_name("Dock");
 	marker->set_position(Vector3(1, 0, -5));
 	scene->add_child(marker);
-	AnimationTrackKeyEdit *proxy = memnew(AnimationTrackKeyEdit);
-	proxy->animation.instantiate();
-	proxy->track = proxy->animation->add_track(Animation::TYPE_ACTOR_COMMAND);
-	Dictionary payload;
-	payload["marker_id"] = "OldDock";
-	payload["duration"] = 1.5;
-	proxy->animation->actor_command_track_insert_key(proxy->track, 0, "old_actor", "move", payload);
-	List<PropertyInfo> props;
-	proxy->get_property_list(&props);
+	Ref<Resource> binding;
+	binding.instantiate();
 	Ref<SandboxInspectorPlugin> plugin;
 	plugin.instantiate();
-	Ref<RefCounted> changes;
-	changes.instantiate();
-	for (const PropertyInfo &prop : props) {
-		if (prop.name != SNAME("actor_id") && prop.name != SNAME("marker_id")) {
-			continue;
-		}
-		EditorInspectorPlugin *inspector = plugin.ptr();
-		REQUIRE(inspector->can_handle(proxy));
-		inspector->parse_begin(proxy);
-		REQUIRE(inspector->parse_property(proxy, prop.type, prop.name, prop.hint, prop.hint_string, prop.usage));
+	EditorInspectorPlugin *inspector = plugin.ptr();
+	for (const String &hint : { String("sandbox_actor_id"), String("sandbox_marker_id") }) {
+		const bool pick_actor = hint == "sandbox_actor_id";
+		const StringName property = SNAME("resource_name");
+		REQUIRE(inspector->can_handle(binding.ptr()));
+		inspector->parse_begin(binding.ptr());
+		REQUIRE(inspector->parse_property(binding.ptr(), Variant::STRING, property, PROPERTY_HINT_NONE, hint, PROPERTY_USAGE_DEFAULT));
 		auto *picker = Object::cast_to<SandboxIdPickerProperty>(inspector->added_editors.back()->get().property_editor);
 		REQUIRE(picker);
-		picker->set_object_and_property(proxy, prop.name);
+		picker->set_object_and_property(binding.ptr(), property);
 		tree->get_root()->add_child(picker);
-		picker->connect(SNAME("property_changed"), Callable(changes.ptr(), SNAME("set_meta")).unbind(2));
+		picker->connect(SNAME("property_changed"), Callable(binding.ptr(), SNAME("set")).unbind(2));
 		Ref<InputEventMouseButton> click;
 		click.instantiate();
 		click->set_button_index(MouseButton::LEFT);
 		click->set_pressed(true);
-		Node3D *anchor = prop.name == SNAME("actor_id") ? rig : marker;
+		Node3D *anchor = pick_actor ? rig : marker;
 		click->set_position(camera->unproject_position(anchor->get_global_position()));
 		CHECK_FALSE(plugin->forward_3d_gui_input(camera, click));
 		CHECK_FALSE(picker->is_armed());
@@ -210,17 +210,15 @@ TEST_CASE("[Editor][SandboxEditor][Gate8] An armed timeline picker resolves the 
 		CHECK(plugin->forward_3d_gui_input(camera, click));
 		CHECK_FALSE(picker->is_armed());
 		CHECK_FALSE(plugin->forward_3d_gui_input(camera, click));
+		CHECK(binding->get_name() == (pick_actor ? "actor.pilot" : "Dock"));
 		inspector->added_editors.clear();
 		memdelete(picker);
 	}
-	CHECK(String(changes->get_meta("actor_id", "")) == "actor.pilot");
-	CHECK(String(changes->get_meta("marker_id", "")) == "Dock");
-	memdelete(proxy);
 	tree->set_edited_scene_root(nullptr);
 	memdelete(scene);
 }
 
-TEST_CASE("[SandboxEditor][Gate8] Strict audit traverses mission subresources and all three native timeline reference formats") {
+TEST_CASE("[SandboxEditor][Gate8] Strict audit traverses mission subresources") {
 	Ref<SandboxSchemaRegistry> schema;
 	schema.instantiate();
 	schema->register_state_key("load", Variant::FLOAT);
@@ -244,29 +242,7 @@ TEST_CASE("[SandboxEditor][Gate8] Strict audit traverses mission subresources an
 	CHECK(errors[0].contains("objectives[0]/complete_condition/key"));
 	range->set_key("load");
 	CHECK(SandboxExportPlugin::audit_resource(mission, schema).is_empty());
-	Ref<Animation> animation;
-	animation.instantiate();
-	int events = animation->add_track(Animation::TYPE_EVENT_BUS);
-	animation->track_set_path(events, NodePath("EventBus:arrived"));
-	animation->track_insert_key(events, 0, Dictionary());
-	animation->track_insert_key(events, 1, "unknown_event");
-	int state = animation->add_track(Animation::TYPE_WORLD_STATE);
-	animation->track_set_path(state, NodePath("WorldState:load"));
-	animation->track_insert_key(state, 0, 3.0);
-	Dictionary key;
-	key["state_key"] = "label";
-	key["value"] = true;
-	animation->track_insert_key(state, 1, key);
-	int commands = animation->add_track(Animation::TYPE_ACTOR_COMMAND);
-	Dictionary payload;
-	payload["marker_id"] = "missing_marker";
-	animation->actor_command_track_insert_key(commands, 0, "unknown_actor", "go", payload);
-	errors = SandboxExportPlugin::audit_resource(animation, schema);
-	REQUIRE(errors.size() == 4);
-	CHECK(errors[0].contains("unknown_event"));
-	CHECK(errors[1].contains("label"));
-	CHECK(errors[2].contains("unknown_actor"));
-	CHECK(errors[3].contains("missing_marker"));
 }
+#endif
 
 } // namespace TestSandboxEditorSchema

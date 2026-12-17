@@ -12,11 +12,13 @@ The host starts a fresh game for each mode at 640 × 360, VSync off and a 240 FP
 
 A 250 Hz PCM stream plays through the active audio device. The probe checks the global playback scale every frame, the player's pitch and the change in the actual mixer playhead. The allowed deviation from wall time is 1% to accommodate the audio buffer boundary. This measures engine playback through the active driver, without acoustic capture.
 
-After the terminal acquires focus, an external Python process posts 52 key presses to that game's verified HWND. It types two passes through the lowercase alphabet, starting with an empty command line. The delay between presses varies independently of the frame clock. Each key's expected text must arrive exactly once through the terminal's own `LineEdit`. Windows translates each press before the host posts the release.
+After the text field acquires focus, an external Python process posts 52 key presses to that game's verified HWND. It types two passes through the lowercase alphabet, starting with an empty command line. The delay between presses varies independently of the frame clock. Each key's expected text must arrive exactly once through the focused `LineEdit`. Windows translates each press before the host posts the release.
 
 The latency clock starts immediately before the host calls `PostMessageW(WM_KEYDOWN)`. It stops at host receipt of loopback acknowledgements for the text edit and the subsequent `RenderingServer.frame_post_draw`. Both maxima must be strictly below 16.6 ms across all 104 presses. The measurement includes Windows message queuing, Godot input routing and host acknowledgement scheduling. The second measurement also includes waiting for the rendered frame callback. Display scanout and physical keyboard transport are outside these endpoints. The host checks the rendered game window's command-line region before and after typing, outside the timed input path.
 
 ## Windows result
+
+Historical measurements below used the retired terminal fixture.
 
 | Clock mode | Module ticks | Jolt Hz | Audio seconds per wall second | Peak edit | Peak post-draw | First terminal attachment |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |

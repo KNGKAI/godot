@@ -21,6 +21,21 @@ var district_lights: Array[OmniLight3D] = []
 var substation_beacon: OmniLight3D
 
 
+var streetlights_dimmer: float:
+	get:
+		return WorldState.get_float(&"power.streetlights_dimmer", 0.0)
+	set(value):
+		WorldState.set_float(&"power.streetlights_dimmer", value)
+
+
+func _emit_cue(id: StringName, payload: Dictionary) -> void:
+	EventBus.emit(id, payload)
+
+
+func _actor_cue(actor: StringName, action: StringName, payload: Dictionary) -> void:
+	ActorRegistry.send_action(actor, action, payload)
+
+
 func _ready() -> void:
 	OriginShifter.register_root(self)
 
@@ -230,15 +245,12 @@ func _update_hud() -> void:
 			int(b_stats.get("tier2", 0)),
 			int(s_stats.get("resident_cells", 0))
 		] +
-		"[WASD+Shift] Move | [Right-Mouse] Look | [Left-Click Terminal] Engage CLI (Esc to Exit) | [F1] Kiosk [F2] Substation [F3] Valve [F4] 10x Sim [F5] Rewind"
+		"[WASD+Shift] Move | [Right-Mouse] Look | [F1] Kiosk [F2] Substation [F3] Valve [F4] 10x Sim [F5] Rewind\n[1] Diagnose [2] Coolant [3] Vent"
 	)
 
 
 func _run_automated_showcase_verification() -> void:
 	print("=== GRIDLOCK: SECTOR 7 AUTOMATED VERIFICATION ===")
-	var kiosk := find_child("StreetKioskTerminal", true, false) as TerminalDisplay3D
-	var admin_term := find_child("SubstationAdminTerminal", true, false) as TerminalDisplay3D
-	var valve_term := find_child("CoolantValveTerminal", true, false) as TerminalDisplay3D
 	var player := get_node_or_null("FixerPlayer") as Node3D
 
 	for f in 12:
@@ -252,8 +264,8 @@ func _run_automated_showcase_verification() -> void:
 	print("1. Agents spawned: ", total_agents, " | Tier 1 proxies: ", tier1_initial, " | Tier 2 hydrated: ", tier2_initial, " | Resident streamed cells: ", s_stats.get("resident_cells", 0))
 
 	# Step 1: Run diagnostic on Street Kiosk (USER permission, power & traffic namespaces)
-	var diag_res: Dictionary = kiosk.execute_command("power.diagnose")
-	var unauth_res: Dictionary = kiosk.execute_command("power.vent_corp")
+	var diag_res: Dictionary = CommandBus.execute("power.diagnose", CommandBus.PERMISSION_USER)
+	var unauth_res: Dictionary = CommandBus.execute("power.vent_corp", CommandBus.PERMISSION_USER)
 	print("2. Street Kiosk power.diagnose ok=", diag_res.get("ok"), " | power.vent_corp blocked on USER kiosk ok=", not unauth_res.get("ok"))
 
 	for f in 4:
@@ -262,10 +274,10 @@ func _run_automated_showcase_verification() -> void:
 	var active_after_diag: PackedStringArray = MissionRunner.get_active_objectives(&"sector7_blackout")
 	print("3. Active branching objectives after diagnosis: ", active_after_diag)
 
-	# Step 2: Capture snapshot, then execute Admin corporate surge vent on Substation Admin Terminal
+	# Step 2: Capture snapshot, then execute Admin corporate surge vent at the substation
 	SimulationServer.capture_rewind_snapshot_now()
 	var pre_vent_tick: int = SandboxClock.get_sim_tick_index()
-	var vent_res: Dictionary = admin_term.execute_command("power.vent_corp")
+	var vent_res: Dictionary = CommandBus.execute("power.vent_corp", CommandBus.PERMISSION_ADMIN)
 	print("4. Substation Admin power.vent_corp ok=", vent_res.get("ok"), " -> ", vent_res.get("output"))
 
 	# Step 3: Step simulation clock 60 ticks so PowerGridSim cools down & stabilizes
@@ -280,7 +292,7 @@ func _run_automated_showcase_verification() -> void:
 	# Step 4: Test deterministic rewind + alternative Branch B (Coolant Valve repair)
 	var ticks_to_rewind: int = max(1, int(SandboxClock.get_sim_tick_index() - pre_vent_tick))
 	var rw_err: Error = SimulationServer.rewind(ticks_to_rewind)
-	var valve_res: Dictionary = valve_term.execute_command("power.coolant true")
+	var valve_res: Dictionary = CommandBus.execute("power.coolant true", CommandBus.PERMISSION_USER)
 	SandboxClock.step_immediate(60)
 	for f in 12:
 		await get_tree().process_frame
@@ -305,3 +317,14 @@ func _run_automated_showcase_verification() -> void:
 	)
 	print("=== GRIDLOCK VERIFICATION: ", "PASS" if all_passed else "FAIL", " ===")
 	get_tree().quit(0 if all_passed else 1)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_1:
+				CommandBus.execute("power.diagnose", CommandBus.PERMISSION_USER)
+			KEY_2:
+				CommandBus.execute("power.coolant true", CommandBus.PERMISSION_USER)
+			KEY_3:
+				CommandBus.execute("power.vent_corp", CommandBus.PERMISSION_ADMIN)

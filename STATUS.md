@@ -3,13 +3,48 @@
 | Attribute | Value |
 | :--- | :--- |
 | **Specification Baseline** | [SPEC.md](./SPEC.md) (Draft v1.2 — Visual Narrative Authoring, Schema Pickers, Open-World Streaming & Hydration Bubble) |
-| **Scope & Constraints** | [SCOPE.md](./SCOPE.md) (8-Phase Work Breakdown & Codebase Audit Findings 1–10) |
-| **Current Phase** | **Phase 8 complete** |
-| **Overall Progress** | `8 / 8` implementation phases complete. All eight acceptance gates passed on the recorded builds and workloads. |
+| **Scope & Constraints** | [SCOPE.md](./SCOPE.md) covers the original audit, consolidated baseline and [Phases 9-19](#planned-implementation-and-verification). |
+| **Current Phase** | Consolidation complete. Phase 9 (runtime reliability) is next. |
+| **Historical baseline** | `8 / 8` implementation phases complete. All eight acceptance gates passed on the recorded builds and workloads. |
 
 ---
 
-## 1. Phase Summary
+## Current changes — modular editor and stock Godot APIs
+
+The terminal module and its viewport focus hooks have been removed. The runtime debugger is now in core. Native sandbox animation tracks have been replaced with project-owned method and value tracks in the three demos and domain probe. The editor requires core and conditionally exposes narrative, simulation and streaming integrations.
+
+### 2026-12-17 verification
+
+- Built the Windows x86_64 tests-enabled editor using `accesskit=no d3d12=no sdl=no`. ANGLE dependencies were unavailable. The full configuration was restored after the reduced builds.
+- Gate 4 now checks [editor modularity](tests/sandbox_harnesses/modules/README.md). Core plus editor, narrative plus core/editor, and the full configuration passed the headless panel, resource and removed-API checks. The initial probe exited during startup. Waiting for the filesystem scan fixed shutdown.
+- The headless suite passed 1,488 cases and 546,972 assertions with three cases skipped. The replacement picker fixture uses a resource property because an ownerless node accessed editor state unavailable to doctest. The focused regression passed all 20 assertions.
+- The rebuilt editor passed 19 Inspector checks, both domain hosts and all three demo verification runs. Regenerating each demo in a separate copy and rerunning it also passed.
+- Gate 1 passed with a stock LineEdit at 50x simulation and while paused. Maximum observed post-draw latency was 8.04 ms and 6.77 ms respectively.
+- No new release template, export validation or streaming/hydration hardware sign-off was performed. Previous Gate 4 and timeline results below describe retired functionality.
+
+Legacy projects must replace native terminal nodes with project controls and migrate sandbox animation tracks to stock value/method tracks before opening them with the new editor.
+
+## Planned implementation and verification
+
+[Work breakdown](SCOPE.md#4-implementation-plan-for-phases-9-19) | [Gate criteria](SPEC.md#7-planned-requirements-and-gates-9-19)
+
+Each phase links to its numbered tasks in SCOPE.md. Counts track completed tasks. Gate results require separate verification evidence. Record changed files and evidence as work lands. The earlier milestones below remain historical.
+
+| Phase | Work | Implementation | Gate | Evidence needed |
+| --- | --- | --- | --- | --- |
+| 9 | [Runtime reliability](SCOPE.md#phase-9---runtime-reliability) | Planned (0/5) | 9 - Not run | Cancellation, event and save regressions |
+| 10 | [Event expansion and rule engine](SCOPE.md#phase-10---event-expansion-and-rule-engine) | Planned (0/5) | 10 - Not run | Standalone rules, ordered decisions, cycle limits and editor round trip |
+| 11 | [Gameplay contexts](SCOPE.md#phase-11---gameplay-contexts) | Planned (0/4) | 11 - Not run | Nested transition traces and restoration checks |
+| 12 | [Visual scene authoring](SCOPE.md#phase-12---visual-scene-authoring) | Planned (0/4) | 12 - Not run | Viewport workflow and binding round trip |
+| 13 | [Project extensibility](SCOPE.md#phase-13---project-extensibility) | Planned (0/4) | 13 - Not run | Script-only extension fixture and lifecycle tests |
+| 14 | [Sequence and cinematic authoring](SCOPE.md#phase-14---sequence-and-cinematic-authoring) | Planned (0/4) | 14 - Not run | Preview, seek, skip and handoff checks |
+| 15 | [Streaming and scene coordination](SCOPE.md#phase-15---streaming-and-scene-coordination) | Planned (0/4) | 15 - Not run | Readiness, cancellation and multi-source traces |
+| 16 | [Checkpoints and restoration](SCOPE.md#phase-16---checkpoints-and-restoration) | Planned (0/4) | 16 - Not run | Checkpoint and invalid-load round trips |
+| 17 | [Unified editor experience](SCOPE.md#phase-17---unified-editor-experience) | Planned (0/4) | 17 - Not run | Usability observations and editor regression results |
+| 18 | [Testing and debugging](SCOPE.md#phase-18---testing-and-debugging) | Planned (0/4) | 18 - Not run | Repeatable preset runs and release checks |
+| 19 | [Integrated showcase](SCOPE.md#phase-19---integrated-showcase) | Planned (0/4) | 19 - Not run | Editor and exported showcase runs |
+
+## 1. Phase Summary (historical baseline)
 
 | Phase | Subsystem / Target | Tier | Status | Verification Gate |
 | :--- | :--- | :--- | :--- | :--- |
@@ -24,7 +59,7 @@
 
 ---
 
-## 2. Detailed Implementation Checklist
+## 2. Detailed Implementation Checklist (historical)
 
 ### Phase 1: `modules/sandbox_core` & Tier 1 `SandboxClock` Main-Loop Hook
 - [x] `modules/sandbox_core/config.py`, `SCsub`, `register_types.{h,cpp}`
@@ -105,7 +140,7 @@ The in-world console routes typed commands through `CommandBus` using its own pe
 
 ---
 
-## 3. Verification & Acceptance Gates (`SPEC.md` §6)
+## 3. Historical verification and acceptance gates
 
 | Gate | Name | Test Suite / Harness | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |

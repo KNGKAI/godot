@@ -86,7 +86,7 @@ public:
 	void flush_deferred();
 	uint32_t get_pending_deferred_count();
 
-	// Structured history ring buffer for Editor & Terminal inspection
+	// Structured history ring buffer for editor inspection
 	void set_history_capacity(uint32_t p_capacity);
 	uint32_t get_history_capacity() const { return history_capacity; }
 	TypedArray<Dictionary> get_history() const;

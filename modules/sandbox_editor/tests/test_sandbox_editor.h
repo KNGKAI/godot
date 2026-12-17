@@ -1,5 +1,8 @@
 #pragma once
 
+#include "modules/modules_enabled.gen.h"
+
+#ifdef MODULE_SANDBOX_NARRATIVE_ENABLED
 #include "core/object/message_queue.h"
 #include "core/object/undo_redo.h"
 #include "scene/gui/button.h"
@@ -243,3 +246,4 @@ TEST_CASE("[SceneTree][SandboxEditor][Gate8] An explicit join waits for both par
 }
 
 } // namespace TestSandboxNarrativeGraph
+#endif
