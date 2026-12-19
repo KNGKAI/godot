@@ -1,0 +1,15 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://bindings.gd" id="1"]
+
+[node name="World" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Dock" type="Marker3D" parent="."]
+position = Vector3(-1, 0, 0)
+
+[node name="Courier" type="Node3D" parent="."]
+position = Vector3(1, 0, 0)
+
+[node name="Actor" type="SandboxActor" parent="Courier"]
+actor_id = &"city.courier"

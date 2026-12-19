@@ -1,16 +1,18 @@
-# Technical Specification: Modular 3D Sandbox Engine Framework (Godot 4.7.2)
+# Technical Specification: Modular 3D Sandbox Engine Framework
+
+[Phases 1–8](#phase-contracts-for-the-consolidated-baseline) | [Gates 1–8](#acceptance-gates-18) | [Phases 9–19](#7-planned-requirements-and-gates-9-19) | [Implementation scope](SCOPE.md) | [Status](STATUS.md)
 
 | Attribute | Value |
 | :--- | :--- |
-| **Document Status** | Draft v1.2 (Visual Narrative Authoring & Schema-Driven Inspector Expansion) |
-| **Target Engine Baseline** | Godot Engine **4.7.2** (C++ Source Fork + Static Modules + GDScript/C# Host API) |
+| **Document Status** | Draft v1.2 baseline with a proposed Phase 9-19 addendum |
+| **Implementation baseline** | Godot **4.8.0-beta** per [version.py](version.py). The original specification targeted 4.7.2. |
 | **Rendering Targets** | Forward+ / Mobile (Direct3D 12 default on Windows, Vulkan, Metal) |
 | **Physics Baseline** | Jolt Physics (3D Rigid-Body) decoupled from custom deterministic World Simulation |
-| **Primary Scope** | Reusable engine-level infrastructure scaling from linear cinematic levels to systemic open worlds and dense urban sandboxes, featuring live simulations, dynamic events, visual mission/sequence authoring, schema-validated inspector tooling, spatial streaming, actor hydration, and dual Editor/In-Game Terminal management |
+| **Primary Scope** | Reusable engine-level infrastructure scaling from linear cinematic levels to systemic open worlds and dense urban sandboxes, featuring live simulations, dynamic events, visual mission/sequence authoring, schema-validated inspector tooling, spatial streaming, actor hydration, and editor debugging |
 
 ## 1. Purpose & Scope Boundaries
 
-This specification defines a reusable, domain-agnostic 3D sandbox framework built on top of Godot Engine 4.7.2. The framework provides high-performance simulation scheduling, decoupled state and event routing, authored narrative/cutscene execution, visual node-graph mission authoring, schema-driven editor pickers, opt-in open-world spatial streaming, SoA-to-Node actor hydration, and synchronized control via both the Godot Editor and diegetic 3D in-game terminals.
+This specification defines a reusable, domain-agnostic 3D sandbox framework for Godot 4. The framework provides high-performance simulation scheduling, decoupled state and event routing, authored narrative/cutscene execution, visual node-graph mission authoring, schema-driven editor pickers, opt-in open-world spatial streaming, SoA-to-Node actor hydration, and editor inspection and project-defined controls.
 
 To ensure the framework remains reusable across radically different genres—from bounded linear shooters to systemic open worlds, dense urban sandboxes, colony builders, and industrial simulators—strict ownership boundaries apply:
 
@@ -23,21 +25,21 @@ To ensure the framework remains reusable across radically different genres—fro
 | **World Streaming & Precision** | `StreamingServer`, `WorldPartitionGrid`, per-LOD VRAM unloading, HLOD swapper, `OriginShifter` / LWC bridge | Terrain & city art, cell budgets, HLOD bake profiles, biome/district definitions |
 | **Entity Hydration & Crowds** | `HydrationBubble`, `ActorNodePool`, `MultiMesh` proxy feeder, SoA-to-Node lifecycle bridge | Vehicle/NPC prefabs, pool sizes, traffic splines, crowd AI, damage & ragdoll logic |
 | **Characters & World** | `SandboxActor` adapter node, `ActorRegistry` | Character controllers (FPS, 3rd-person, RTS, Vehicle), combat AI, 3D assets, Jolt rigid bodies |
-| **Narrative & Cutscenes** | Custom `Animation::TrackType` hooks, `MissionRunner`, `SequenceDirector`, base `Condition`/`Action` | Concrete cutscene actions, dialogue integration, `.tres` missions and sequences |
-| **Terminals & Editor** | `TerminalDisplay3D`, `TerminalParser`, permission model, `EditorDock`, `GraphEdit` Narrative Editor, `EditorInspectorPlugin` ID pickers, `SandboxSchemaRegistry`, `EditorDebuggerPlugin` | Diegetic 3D meshes, CRT/glass shaders, lore-specific commands/roles, project schema entries, custom condition/action icons |
+| **Narrative & Cutscenes** | `MissionRunner`, `SequenceDirector`, base conditions and actions | Project sequences, animation adapters and dialogue integration |
+| **Editor** | Resource browser, graph, Inspector pickers, debugger and conditional HLOD baker | Project widgets, in-world interfaces, input routing and schema entries |
 
 **Explicit Non-Goals:** The framework will never bundle a default character controller, inventory system, combat/ballistics system, vehicle physics model, dialogue tree editor, or genre-specific simulation rules.
 
 ## 2. Engine Baseline & Build Architecture
 
-The framework targets **Godot 4.7.2** (fully supported stable maintenance release; avoids Godot 4.8 beta's breaking .NET 10 dependency for C# host projects). C++ customizations are partitioned across four tiers to minimize merge conflicts during upstream engine upgrades.
+The current checkout uses Godot 4.8.0-beta APIs. The [serializer](modules/sandbox_core/sandbox_serializer.cpp) still writes the legacy label `4.7.2-sandbox` shown in section 4. Phase 9 will address save compatibility. C++ customizations are partitioned across four tiers to minimize merge conflicts during upstream engine upgrades.
 
 ### 2.1 Four-Tier Architecture
 
-1. **Tier 1 — Minimal Core Patches (`main/`, `scene/`):** Strictly isolated patches required only where Godot's `ClassDB` or core main loop cannot be extended externally (multi-clock loop, custom `Animation` tracks, native `Viewport` terminal focus).
-2. **Tier 2 — Static C++ Engine Modules (`modules/sandbox_*/`):** Self-contained C++ modules compiled via `SCsub` and `register_types.{h,cpp}`. Chosen over GDExtension for core subsystems because they require unexposed C++ headers (`RID_Owner`, internal containers, `AnimationTrackEditor`, direct `RenderingServer` batching) and avoid GDExtension's `ClassDB` ceiling, ABI coupling, and singleton lifecycle limitations. `sandbox_streaming` and `sandbox_bubble` are strictly **opt-in** at runtime so bounded linear games incur zero open-world overhead.
-3. **Tier 3 — Dual Control Interfaces (`modules/sandbox_editor/`, `modules/sandbox_terminal/`):** Native Editor docking panels (`EditorDock`), `GraphEdit` mission/sequence canvas, schema-validated `EditorInspectorPlugin` pickers, and diegetic 3D terminal controllers sharing one unified `CommandBus` protocol.
-4. **Tier 4 — Host Project Layer (`res://game/`):** Typed GDScript (default for orchestration and UI glue; 34–59% faster than untyped GDScript) and optional C# or nodeless GDExtensions for project-specific compute hot paths. Projects targeting Web exports should avoid C# due to Godot 4 C# web export limitations.
+1. **Tier 1 — Engine integration** uses the main loop for clock updates and export error propagation for strict validation. Viewport and animation APIs remain upstream.
+2. **Tier 2 — Static C++ Engine Modules (`modules/sandbox_*/`):** Self-contained C++ modules compiled via `SCsub` and `register_types.{h,cpp}`. Chosen over GDExtension for core subsystems because they require unexposed C++ headers (`RID_Owner`, internal containers, direct `RenderingServer` batching) and avoid GDExtension's `ClassDB` ceiling, ABI coupling, and singleton lifecycle limitations. `sandbox_streaming` and `sandbox_bubble` are strictly **opt-in** at runtime so bounded linear games incur zero open-world overhead.
+3. **Tier 3 — Authoring** uses `sandbox_editor` with `sandbox_core`. Compile the narrative graph, simulation schema discovery and streaming tools only when their respective modules are enabled.
+4. **Tier 4 — Host project layer** uses project scripts, resources and optional extensions for controllers, gameplay rules, presentation and custom actions.
 
 ### 2.2 Repository Layout
 
@@ -45,28 +47,24 @@ The framework targets **Godot 4.7.2** (fully supported stable maintenance releas
 godot-sandbox-fork/
 ├── main/
 │   └── main.cpp                      # Tier 1: SandboxClock multi-clock iteration hook
-├── scene/
-│   ├── resources/animation.h         # Tier 1: Custom TrackType enums
-│   └── main/viewport.cpp             # Tier 1: Native Terminal Focus routing
 └── modules/
     ├── sandbox_core/                 # Tier 2: WorldState, EventBus, CommandBus, Serialization, SchemaRegistry
     ├── sandbox_sim/                  # Tier 2: SimulationServer (RID + WorkerThreadPool), SimModule
     ├── sandbox_streaming/            # Tier 2 (Opt-In): WorldPartitionGrid, Per-LOD Async Loader, HLOD, OriginShifter
     ├── sandbox_bubble/               # Tier 2 (Opt-In): HydrationBubble, ActorNodePool, MultiMesh Proxy Bridge
     ├── sandbox_narrative/            # Tier 2: MissionRunner, SequenceDirector, SandboxActor
-    ├── sandbox_terminal/             # Tier 3: TerminalDisplay3D, TerminalParser, Permissions
     └── sandbox_editor/               # Tier 3: EditorDock, GraphEdit Narrative Editor, Inspector ID Pickers,
-                                      #         EditorDebuggerPlugin, HLOD Baker & AnimationTrack UI
+                                      #         EditorDebuggerPlugin and optional HLOD baker
 ```
 
 ### 2.3 SCons Build Targets & Compilation Guards
 
-All developer instrumentation, live network bridges, and debug-tier terminal commands must obey Godot's canonical SCons build definitions:
+All developer instrumentation, live network bridges, and debug-tier commands must obey Godot's canonical SCons build definitions:
 
 | SCons Target | Preprocessor Defines | Framework Behavior |
 | :--- | :--- | :--- |
-| `target=editor` | `TOOLS_ENABLED`, `DEBUG_ENABLED` | Full `EditorDock` suite, `GraphEdit` narrative editor, `EditorInspectorPlugin` pickers, HLOD cell baker, `EditorDebuggerPlugin`, custom `AnimationTrackEditor` UI, `DEV` terminal permissions, local debug `CommandBus` listener. |
-| `target=template_debug` | `DEBUG_ENABLED` | Runtime `EngineDebugger` bridge (including live narrative graph trace), streaming/hydration telemetry overlays, `DEV` terminal permissions, opt-in hardened local `CommandBus` listener. |
+| `target=editor` | `TOOLS_ENABLED`, `DEBUG_ENABLED` | Full `EditorDock` suite, `GraphEdit` narrative editor, `EditorInspectorPlugin` pickers, HLOD cell baker, `EditorDebuggerPlugin`, `DEV` command permissions, local debug `CommandBus` listener. |
+| `target=template_debug` | `DEBUG_ENABLED` | Runtime `EngineDebugger` bridge (including live narrative graph trace), streaming/hydration telemetry overlays, `DEV` command permissions, opt-in hardened local `CommandBus` listener. |
 | `target=template_release` | None | **Production hardened.** All remote debug listeners, `DEV` permission tiers, editor-only graph layout metadata, and editor hooks are stripped/compiled out via `#ifdef DEBUG_ENABLED` and `EditorExportPlugin`. |
 
 **Coordinate Precision Build Option:** Default builds use standard `precision=single` paired with `OriginShifter` (Section 3.8.5) for optimal SIMD/GPU throughput. Projects opting for native Large World Coordinates may compile with `precision=double` (`REAL_T_IS_DOUBLE`), which automatically places `OriginShifter` into pass-through mode.
@@ -82,7 +80,7 @@ Stock Godot's `Engine.time_scale` modifies `delta` globally without changing the
 * **Tier 1 Patch (`main/main.cpp`):** Introduce three decoupled clocks managed by a C++ `SandboxClock` singleton:
   1. **Simulation Clock (`sim_clock`):** Drives `SimulationServer` at configurable fixed steps. Supports pause, single-step (`step(n)`), and high-speed fast-forward (up to $100\times$ simulated time) without altering 3D rigid-body physics or camera responsiveness.
   2. **Physics & World Clock:** Standard Godot `MainTimerSync` driving Jolt 3D physics and `_physics_process()`. Projects requiring smooth high-refresh rendering must enable **Physics Interpolation** and set `Engine.physics_jitter_fix = 0` when synchronizing with networked or deterministic systems.
-  3. **Narrative & UI Clock:** Runs at unscaled real time (or independent cutscene scale) so diegetic 3D terminals, HUDs, and cinematics remain responsive at locked display refresh rates even when `sim_clock` is paused or fast-forwarding.
+  3. **Narrative & UI Clock:** Runs at unscaled real time (or independent cutscene scale) so diegetic project controls, HUDs, and cinematics remain responsive at locked display refresh rates even when `sim_clock` is paused or fast-forwarding.
 * **Determinism Boundary:** Deterministic state lives exclusively inside `SimulationServer` (pure math/data simulations). Jolt 3D physics is treated strictly as a visual/interactive physical representation layer, never as the authoritative source of deterministic simulation truth.
 
 ### 3.2 `SimulationServer`, `WorldState`, & Concurrency (`modules/sandbox_core`, `sandbox_sim`)
@@ -129,23 +127,23 @@ func on_snapshot_read(data: PackedByteArray) -> void: pass
 
 #### `EventBus` (C++ Singleton)
 
-* Typed, decoupled publish-subscribe router bridging `SimulationServer`, `StreamingServer`, `HydrationBubble`, `MissionRunner`, 3D world props, and terminals.
-* Supports main-thread deferred dispatch (`dispatch_deferred(event_id, payload)`) for events originating from background simulation or streaming threads, plus structured ring-buffer logging for Editor/Terminal inspection.
+* Typed, decoupled publish-subscribe router bridging `SimulationServer`, `StreamingServer`, `HydrationBubble`, `MissionRunner`, 3D world props, and project interfaces.
+* Supports main-thread deferred dispatch (`dispatch_deferred(event_id, payload)`) for events originating from background simulation or streaming threads, plus structured ring-buffer logging for Editor inspection.
 
 #### `CommandBus` (C++ Singleton)
 
-* Single mutation entry point shared identically by in-game 3D terminals, the Godot Editor dock, automated test harnesses, and debug remote consoles.
+* Single mutation entry point shared identically by project scripts, the Godot Editor dock, automated test harnesses, and debug remote consoles.
 * **Command Schema:** Every registered command defines:
   * `name: StringName` (namespaced, e.g., `sim.pause`, `state.set`, `event.fire`, `mission.start`, `stream.stats`, `bubble.pin`)
   * `min_permission: PermissionLevel` (`GUEST`, `USER`, `ADMIN`, `DEV`)
   * `arg_signature: Array[Variant.Type]` (strictly validated prior to execution)
   * `handler: Callable`
-  * `help_text: String` (powers terminal autocomplete and `help` output)
+  * `help_text: String` (powers command autocomplete and `help` output)
 * **Audit Logging:** Every execution returns a structured `CommandResult` (`ok: bool`, `output: String`, `error_code: Error`) and logs `(timestamp, caller_id, permission_level, command_string)`.
 
 ### 3.4 Domain-Agnostic Actor Contract (`SandboxActor` & `ActorRegistry`)
 
-To keep cutscenes, missions, hydration pools, and terminals completely decoupled from host-project character controllers, any controllable entity (FPS player, 3rd-person rig, vehicle, RTS camera, NPC) attaches a `SandboxActor` child node.
+To keep cutscenes, missions, hydration pools, and project interfaces completely decoupled from host-project character controllers, any controllable entity (FPS player, 3rd-person rig, vehicle, RTS camera, NPC) attaches a `SandboxActor` child node.
 
 ```gdscript
 # C++ Node exposed by modules/sandbox_narrative/
@@ -166,60 +164,28 @@ signal action_requested(action_id: StringName, payload: Dictionary)
 
 ### 3.5 Authored Sequences, Cutscenes, & Missions (`modules/sandbox_narrative`)
 
-Because Godot's `AnimationTrackEditor` ($\approx 10,000$ lines of C++) is unexposed to `ClassDB`, extending `AnimationPlayer` with custom tracks requires engine-level C++ changes. The framework combines **native timeline tracks** for linear, frame-accurate cinematics with a **data-driven coroutine director** for dynamic, branching sequences.
-
-#### Layer A: Native `AnimationPlayer` Tracks (Tier 1 Core Patch)
-
-Patch `scene/resources/animation.h`, `animation_mixer.cpp`, and `editor/animation_track_editor.cpp` to add three native `Animation::TrackType` values:
-
-* `TYPE_EVENT_BUS`: Fires typed `EventBus` signals at exact keyframe timestamps.
-* `TYPE_WORLD_STATE`: Sets or interpolates `WorldState` variables directly along the timeline.
-* `TYPE_ACTOR_COMMAND`: Dispatches `action_requested` or `control_lock_requested` to an `actor_id` via `ActorRegistry`.
-
-This grants designers full timeline scrubbing, audio sync, Bézier curves, and collapsible node track summaries (Godot 4.7) with zero custom timeline UI code. Keyframe property editors for these tracks inherit the schema-driven searchable pickers specified in Section 3.7.3.
+#### Layer A — Standard Godot animation
+Use stock value tracks for interpolation and method tracks for project-owned callbacks that emit events or request actor actions. Existing custom tracks must be converted before opening legacy projects. The schema audit covers typed resource hints, excluding arbitrary method arguments.
 
 #### Layer B: `SequenceDirector` & `MissionRunner` (Tier 2 C++ Module)
 
 For branching cinematics, dynamic mission objectives, and runtime conditions where linear timelines are too rigid:
 
 * **`MissionData` (Resource):** Holds `mission_id`, `objectives: Array[ObjectiveData]`, `transitions: Array[MissionTransition]` (supporting linear chains, optional side objectives, fail branches, and converging paths), `on_start_sequence`, and `on_complete_sequence`.
-* **`SequenceData` (Resource):** Holds `sequence_id`, an explicit node/step graph (`steps: Array[SequenceStep]`, supporting sequential awaits, parallel forks, join barriers, and conditional branches), and optional editor-only layout metadata (`_editor_graph_meta`, stripped on release export).
+* **`SequenceData` (Resource)** stores `sequence_id`, `steps: Array[SequenceAction]`, an entry step UUID, the first-step fallback setting and optional `_editor_graph_meta` stripped on release export.
 * **`SandboxCondition` (Abstract Resource):** `evaluate(state, event_id, payload)` returning `bool`. Framework ships generics (`CondStateEquals`, `CondStateRange`, `CondEventFired`, `CondAll`, `CondAny`, `CondNot`); host projects subclass for domain checks.
-* **`SequenceAction` (Abstract Resource):** Asynchronous execution unit supporting sequential and parallel steps, leveraging Godot 4.7's `Tween.tween_await()` for clean non-blocking waits. Framework ships `ActionPlayAnimation`, `ActionSetState`, `ActionEmitEvent`, `ActionRunCommand`, `ActionLockActor`, `ActionBranchCondition`, and `ActionWaitEvent`.
+* **`SequenceAction` (Resource)** supplies a step UUID, successors, a wait flag and duration. The current director schedules durations and event waits. Built-in actions include `ActionPlayAnimation`, `ActionSetState`, `ActionEmitEvent`, `ActionRunCommand`, `ActionLockActor`, `ActionBranchCondition`, `ActionWaitEvent`, `ActionJoin` and `ActionBlendCamera`. See Gate 9 for proposed completion semantics.
 * **Camera Interop:** Camera blending remains decoupled from the core module; host projects may bind `ActionBlendCamera` to standard `Camera3D` tweens or community addons such as **Phantom Camera**.
 
-### 3.6 Diegetic 3D Terminals (`modules/sandbox_terminal`)
-
-Interactive in-world 3D monitors (`TerminalDisplay3D`) wrap a 2D `Control` CLI inside a `SubViewport` mapped to a 3D surface. The design explicitly mitigates Godot 4's documented `SubViewport` rendering, focus, and input traps.
-
-#### Rendering & Performance Rules
-
-1. **2D-Only Isolation:** Every terminal `SubViewport` must enforce `disable_3d = true` and omit any `WorldEnvironment` child to prevent redundant 3D render passes and linear CPU occlusion-culling multiplication.
-2. **Mipmap Deficit Mitigation:** Because Godot's `ViewportTexture` does not natively generate mipmaps (causing severe distance aliasing), `TerminalDisplay3D` mandates:
-   * **MSDF (Multichannel Signed Distance Field)** font rendering on all terminal text labels.
-   * Configurable `Viewport.oversampling` / `oversampling_override` and integer-aligned `SubViewport` resolutions (`scaling_3d_scale = 1.0`).
-   * Optional distance-based `SubViewport` throttling (`UPDATE_DISABLED` when outside player interaction range or frustum).
-3. **No `SubViewportContainer` Wrapper:** `TerminalDisplay3D` must never place its `SubViewport` inside a `SubViewportContainer`, as visibility toggles on `SubViewportContainer` silently overwrite `UPDATE_ONCE` back to `UPDATE_ALWAYS`.
-4. **Color Space Awareness:** Terminal surface shaders sampling `ViewportTexture` (sRGB-encoded LDR when `use_hdr_2d = false`) must explicitly declare `source_color` / sRGB-to-linear conversion so CRT scanlines, bloom, and AgX tonemapping behave consistently.
-5. **FSR2 Guardrail:** Terminal viewports must maintain a minimum resolution of at least $256 \times 256$ to avoid known FSR2 compute-job errors on tiny viewports.
-
-#### Input Forwarding & Terminal Focus Mode
-
-* **3D-to-2D Coordinate Synthesis:** An `Area3D` collider aligned to the terminal screen intercepts raycasts, transforms the hit point into local quad space (`quad.global_transform.affine_inverse()`), normalizes UV coordinates to `SubViewport.size`, synthesizes `position`, `relative`, and `velocity`, and dispatches via `SubViewport.push_input()`.
-* **Captured Mouse Handling:** Because `Input.MOUSE_MODE_CAPTURED` (standard in FPS games) locks `InputEventMouseMotion.position` to screen center and zeroes `screen_velocity`, `TerminalDisplay3D` uses explicit camera-center raycasting rather than cursor physics picking while in captured mode.
-* **Tier 1 Patch — Native Terminal Focus Mode:** When a player engages a terminal, `TerminalDisplay3D` locks the player's `SandboxActor` (`control_lock_requested(true, &"terminal")`) and activates a native `Viewport` focus override that routes keyboard and scroll events directly into the target `SubViewport` until an escape key (`ui_cancel`) releases focus.
-
-#### Permission Model
-
-Each `TerminalDisplay3D` exports a `permission_tier` (`GUEST`, `USER`, `ADMIN`, `DEV`) and an optional `allowed_namespaces: Array[StringName]` whitelist (e.g., `[&"power", &"doors"]`). Diegetic in-world terminals can only execute commands matching both their tier and namespace whitelist; `DEV` tier is compiled out in `template_release`.
-
+### 3.6 Project interfaces
+Host projects own interactive surfaces and controls. The editor uses the debug-only EngineDebugger bridge registered by sandbox_core. Its telemetry includes only compiled services.
 ### 3.7 Godot Editor Integration & Authoring Tooling (`modules/sandbox_editor`)
 
 To eliminate Inspector fatigue on multi-branch missions and prevent silent typo bugs when wiring systemic events, `modules/sandbox_editor` provides a unified authoring suite built on native Godot 4.7 editor APIs.
 
 #### 3.7.1 Modern Dock Architecture (`EditorDock`)
 
-Uses Godot 4.6+'s movable, floatable **`EditorDock`** API (`EditorPlugin.add_dock()`), avoiding deprecated legacy bottom-panel APIs. The Sandbox Dock hosts five tabs (detachable onto secondary monitors):
+The movable `EditorDock` exposes up to five tabs. The [Phase 6 build matrix](#phase-6--independent-module-configurations) defines their availability. Asset creation and telemetry use the compiled services.
 
 * **Asset Browser Tab:** Scans `res://` for `SimModule`, `MissionData`, `SequenceData`, `SandboxSchemaRegistry`, and `WorldPartitionManifest` `.tres` assets for rapid inspection and creation.
 * **Narrative Flow Graph Tab:** Visual `GraphEdit` canvas for authoring `MissionData` and `SequenceData` assets (detailed in Section 3.7.2).
@@ -269,7 +235,7 @@ Manually typing raw `StringName` keys (`&"power.sector_a_load"`, `&"npc_guard_01
 ```
 
 * **Searchable `EditorProperty` Dropdown Control:**
-  * Replaces default `LineEdit` widgets inside both the Godot Inspector and `AnimationTrackEditor` keyframe panels with a custom `SandboxIdPickerProperty`.
+  * Replace ID fields carrying sandbox property hints in the Inspector with a custom `SandboxIdPickerProperty`.
   * Clicking the field opens a lightweight fuzzy-searchable popup (`PopupPanel` + `LineEdit` filter + `Tree`) grouped hierarchically by dot-namespace (e.g., `weather` $\rightarrow$ `weather.rain_intensity`, `power` $\rightarrow$ `power.sector_a_load`).
   * Displays each entry's `Variant.Type` badge, documentation tooltip, and optional type-filter enforcement (e.g., `sandbox_world_state_key:float` surfaces numeric keys first and warns if a `String` key is bound to a numeric range condition).
   * **Inline Validation Badges:** Renders a subtle warning/error icon directly on the Inspector row if a referenced key is missing from `SandboxSchemaRegistry`, marked `deprecated`, or fails a `Variant.Type` compatibility check.
@@ -279,14 +245,14 @@ Manually typing raw `StringName` keys (`&"power.sector_a_load"`, `&"npc_guard_01
     2. **Focus in 3D Viewport:** Selects and frames the matching `SandboxActor` or `Marker3D` in the active 3D Editor viewport if present.
 * **Strict vs. Permissive Authoring Mode:** Configurable via `ProjectSettings` (`sandbox/schema/strict_mode`):
   * *Permissive (Default during prototyping):* Designers may type ad-hoc unregistered keys directly into the picker search box (displaying a soft yellow warning badge and a one-click **"Add to Schema Registry"** button).
-  * *Strict (Production / CI Gate):* Disallows unregistered keys and runs an automated pre-export schema audit across all `MissionData`, `SequenceData`, and `Animation` `.tres` files, failing export if broken references exist.
+  * *Strict (Production / CI Gate):* Disallows unregistered keys and runs an automated pre-export schema audit across all `MissionData` and `SequenceData` `.tres` files, failing export if broken references exist.
 
 #### 3.7.4 Bidirectional Runtime IPC (`EditorDebuggerPlugin`)
 
 Uses `EditorDebuggerPlugin` (Editor side) paired with `EngineDebugger` (Game side):
 
 * *Editor to Game:* Commands are sent via `EditorDebuggerSession.send_message("sandbox:cmd", [raw_cmd])` and received via `EngineDebugger.register_message_capture("sandbox", ...)`.
-* *Game to Editor:* State snapshots, profiler metrics (`profiler_add_frame_data()`), streaming telemetry, narrative execution traces (`sandbox:narrative_trace`), and event logs stream back via `EngineDebugger.send_message("sandbox:telemetry", [...])`.
+* **Game to editor.** The debug bridge answers `sandbox:snapshot` with `sandbox:telemetry`. It reports state, recent events and metrics from available services. Sequence execution uses the separate `sandbox:narrative_trace` message.
 
 ### 3.8 Spatial Partitioning, Per-LOD Async Streaming, HLOD, & Floating Origin (`modules/sandbox_streaming`)
 
@@ -472,17 +438,77 @@ Because `SimulationServer` stores state in contiguous C++ SoA arrays, the server
 | **Chunk Manifest Path Traversal** | `StreamingServer` (`WorldPartitionManifest`) | Restrict all streamed cell and HLOD resource paths strictly to normalized `res://` or signed/mounted PCK paths; reject `..` traversal, `user://` executable scripts, and absolute filesystem paths. |
 | **Cross-Site WebSocket Hijacking (CSWSH)** | Local Debug `CommandBus` Server (TCP/WS) | Strictly validate HTTP `Origin` header against an explicit allowlist (reject browser origins); require a cryptographically random per-session Bearer token/nonce generated at engine startup and passed out-of-band. |
 | **DNS Rebinding & `0.0.0.0` Bypass** | Local Debug `CommandBus` Server | Bind strictly to `127.0.0.1` / `::1`; validate `Host` header strictly against `localhost` or `127.0.0.1`; explicitly reject `0.0.0.0/8` requests. |
-| **Debug Surface Leakage in Shipping Builds** | `CommandBus` Server, `DEV` Terminals | Wrap all remote debug server code and `DEV` command registrations inside `#ifdef DEBUG_ENABLED`. Verify zero symbols/listeners exist in `target=template_release` binaries via automated CI checks. |
-| **Command Injection / DoS** | Diegetic 3D Terminals | Enforce strict `PermissionLevel` and namespace whitelists per terminal instance; cap input buffer length (e.g., 512 bytes) and rate-limit command execution per second. |
+| **Debug Surface Leakage in Shipping Builds** | `CommandBus` Server, `DEV` commands | Wrap all remote debug server code and `DEV` command registrations inside `#ifdef DEBUG_ENABLED`. Verify zero symbols/listeners exist in `target=template_release` binaries via automated CI checks. |
+| **Command input** | CommandBus | Retain caller permission checks, namespace restrictions and input bounds for project commands. |
 
 ## 6. Verification & Acceptance Criteria
 
+### Phase contracts for the consolidated baseline
+
+These contracts describe the responsibilities retained after consolidation. Gate numbers follow the original verification scheme, so they differ from the phase numbers here. See the [implementation map](SCOPE.md#current-implementation-map) for files and test locations. Historical results in [STATUS.md](STATUS.md) apply to the builds and workloads recorded there.
+
+#### Phase 1 — Core state and clocks
+
+- **Time sources.** Sample the unscaled frame delta once. UI time advances independently of simulation pause. Narrative time applies its own pause and scale. Simulation accumulates scaled time and consumes fixed steps up to the frame limits. Physics time advances on physics callbacks. Reaching the simulation budget may limit catch-up, so callers must count delivered ticks when measuring progress.
+- **Data ownership.** The host declares typed state keys and command handlers. WorldState holds shared values, EventBus delivers notifications and CommandBus checks caller permissions before dispatch. The UI reads the last published state even when no simulation step runs.
+- **Gates 1 and 5.** Capture expected and delivered ticks, physics callbacks, audio progression and LineEdit input latency in both accelerated and paused runs. Verify rejected commands do not invoke handlers and object-bearing saves fail decoding.
+
+#### Phase 2 — Simulation scheduling and rewind
+
+- **Tick boundary.** A module registration returns an RID. Determine due modules from their rates, group them by ascending priority and finish each group before exposing its writes to the next. Equal-priority parallel modules must own disjoint writes. Express ordering dependencies through different priorities.
+- **Thread boundary.** Freeze structural sizes for the parallel tick. Only worker-safe work runs on the pool. Await every task and group handle without nested waits. Transfer scene changes to the main thread after the barrier. Release references before unregistering a module that may still be in use.
+- **Gate 2.** Compare delivered module deltas, final values and outstanding task counts under sequential and parallel scheduling. Check rewind against a known snapshot of simulation data. Physics playback and resumable narrative checkpoints require separate evidence.
+
+#### Phase 3 — Missions, actors and stock animation
+
+- **Resource boundary.** MissionData describes objectives and transitions. MissionRunner owns per-mission status and active, completed and failed objective sets. SequenceData describes steps and edges. SequenceDirector owns running steps, waits and join progress. Scene actors register their IDs and translate requested actions into host behavior.
+- **Playback.** Resolve the explicit entry UUID first. Use the first step only when the resource allows that fallback. A stock value track can interpolate a project property, and a method track can issue an actor request or emit a cue. Project scripts own those methods. The present director uses event waits and durations. Completion-aware playback and interruption cleanup belong to Phase 9.
+- **Gate 3.** Run identical authored resources in first-person and overhead hosts. Compare the interpolated value, ordered action and event IDs, final objective set and count of completion callbacks. Allow the host cameras to respond differently to the same request.
+
+#### Phase 4 — Streaming and precision
+
+- **Residency.** Address a cell by manifest, layer and coordinates. Track the requested, active and pending levels of detail independently. The normal load path is `UNLOADED → LOADING_ASYNC → STAGED → ACTIVE_ATTACHED`. Eviction passes through `EVICTING`. Resource completion alone cannot authorize a scene-tree attachment from a worker.
+- **Frame boundary.** Validate normalized resource paths before use. Activate staged content on the main thread within the shared budget. Keep authoritative coordinates separate from local transforms. Rebase registered roots and proxy data consistently and reset interpolation on discontinuities.
+- **Gates 5 and 6.** Reject invalid paths before loading. Record activation cost, frame percentiles, origin crossings, visible continuity and memory after eviction. An attached representation is insufficient proof of the collision readiness specified in Phase 14.
+
+#### Phase 5 — Actor representation
+
+- **Identity.** A simulation entity retains its identity while represented as data, a batched proxy or a pooled actor. A pool slot can be reused. Project code must discard references to a released shell. Use separate entry and exit radii to avoid oscillation.
+- **State transfer.** Initialize a shell from authoritative data before it becomes interactive. Flush live changes before release or snapshot capture. Clear transient ownership and project state before reuse. A pin prevents ordinary distance-based release. After restoration, refresh active representations from the restored data.
+- **Gate 7.** Track one entity across repeated promotions, pinning, release and reacquisition. Compare state by entity identity and check that reused shells carry no previous occupant’s state. Report pool growth and allocation counts separately from frame cost.
+
+#### Phase 6 — Independent module configurations
+
+| Sandbox modules available | Dock tabs in order | Resource creation |
+| --- | --- | --- |
+| Core and editor | Assets, Live State, Console | SandboxSchemaRegistry |
+| Add narrative | Assets, Narrative Flow, Live State, Console | Also MissionData and SequenceData |
+| Full configuration | Assets, Narrative Flow, Live State, HLOD Baker, Console | Also SimModule and WorldPartitionManifest |
+
+Simulation independently supplies module discovery. Streaming supplies manifest tools, the heatmap and baker. Hydration depends on simulation and streaming. Debug telemetry omits services absent from a build. Projects provide interactive surfaces and focus routing.
+
+**Gate 4.** Use the [module probe](tests/sandbox_harnesses/modules/README.md) to compare registered classes, menu entries and actual tabs. Require an observation and clean exit for each build. Confirm the removed terminal classes, viewport method and three native animation constants remain absent.
+
+#### Phase 7 — Editor authoring and export
+
+- **Edit cycle.** Selecting an authored graph resource opens the relevant graph. One user operation groups resource changes and layout changes into one undo action. After undo, redo or reopen, the graph and Inspector must describe the same resource. Enable viewport picking only while armed.
+- **Validation.** Merge loaded declarations into a working copy of the project schema. Preserve the source manifest. Identify invalid references by resource and property path. Strict export must fail before replacing an existing good package. Release customization strips editor layout from the exported copy while preserving shared gameplay resources.
+- **Gate 8.** Compare authored and exported resources, test broken references and exercise actor and marker picking on hinted properties. Treat debugger session switching as a boundary that clears previous traces and telemetry.
+
+#### Phase 8 — Integrated verification
+
+- **Evidence.** Record revision, build flags, binary identity, fixture version, invocation and outcome. Include hardware and renderer for performance claims. Separate automated results, manual observations, skipped tests and unavailable workloads.
+- **Build coverage.** Exercise the editor, debug runtime and release template as distinct targets. Run the applicable gates above and read authored resources back from the exported package. For a rejected export, compare the last successful package before and after.
+- **Regression policy.** A changed fixture needs fresh evidence for the behavior it now measures. Retain historical terminal and custom-track results only as provenance. Report outstanding release or hardware checks explicitly even when headless tests pass.
+
+### Acceptance Gates 1–8
+
 Before a framework milestone is marked production-ready, it must pass the following automated and manual verification gates:
 
-1. **Multi-Clock Isolation Test:** Run `sim_clock` at $50\times$ speed and paused ($0\times$) while verifying that Jolt 3D physics maintains $60\text{ Hz}$ stability, audio playback speed remains $1.0$, and 3D terminal input latency stays below $16.6\text{ ms}$.
+1. **Multi-Clock Isolation Test:** Run `sim_clock` at $50\times$ speed and paused ($0\times$) while verifying that Jolt 3D physics maintains $60\text{ Hz}$ stability, audio playback speed remains $1.0$, and LineEdit input latency stays below $16.6\text{ ms}$.
 2. **Thread Safety & Leak Audit:** Execute $10,000$ consecutive `SimulationServer` ticks across $8$ concurrent `SimModule`s on `WorkerThreadPool` under AddressSanitizer / ThreadSanitizer with zero data races, zero `ERR_BUSY` aborts, and zero leaked task handles.
-3. **Domain Agnosticism Proof:** Mount the compiled engine onto two distinct test harness projects—(a) a 1st-person `CharacterBody3D` scene and (b) an RTS top-down camera scene—executing the exact same `MissionData`, `AnimationPlayer` cutscene, and `TerminalDisplay3D` interaction without modifying engine code.
-4. **3D Terminal Legibility & Performance Gate:** Render $4$ simultaneous `TerminalDisplay3D` monitors in a 3D room; verify readable MSDF text at $1\text{ m}$–$8\text{ m}$ distances and $45^\circ$ viewing angles, confirm `disable_3d = true` eliminates duplicate occlusion culling passes, and verify captured-mouse interaction plus `ui_cancel` focus release.
+3. **Domain Agnosticism Proof** runs the shared mission and stock animation in first-person and overhead hosts. Verify state interpolation, actor actions, cue delivery and completion.
+4. **Modular build gate** replaces the retired terminal gate. Build the editor with core alone, with core and narrative, and with all runtime modules. Verify available panels and resource types match the build.
 5. **Security Verification:**
    * Attempt to load a crafted save file containing an embedded GDScript `Object` payload; confirm safe rejection with `ERR_INVALID_DATA`.
    * Attempt to register a `WorldPartitionManifest` containing `../` or `user://` script paths; confirm immediate rejection.
@@ -497,4 +523,198 @@ Before a framework milestone is marked production-ready, it must pass the follow
 8. **Visual Authoring & Schema Validation Gate (`sandbox_editor`):**
    * Author a $15$-node branching `MissionData` + `SequenceData` graph (including `CondAll`/`CondAny` combinators, parallel `SequenceAction` forks, and fail transitions) purely inside the `GraphEdit` tab without manually editing Inspector arrays.
    * Verify atomic `EditorUndoRedoManager` rollback across node/port edits, real-time synchronization with the Inspector, automatic stripping of `_editor_graph_meta` in `target=template_release` exports, and live node-state highlighting over `EditorDebuggerPlugin` during gameplay.
-   * Verify `EditorInspectorPlugin` fuzzy search, namespace grouping, `Variant.Type` mismatch / missing-key badges, strict-mode pre-export audit failure on broken references, and 3D viewport eyedropper picking for `SandboxActor` and `Marker3D` IDs across both the Inspector and custom `AnimationTrackEditor` keyframes.
+   * Verify `EditorInspectorPlugin` fuzzy search, namespace grouping, `Variant.Type` mismatch / missing-key badges, strict-mode pre-export audit failure on broken references, and 3D viewport eyedropper picking for `SandboxActor` and `Marker3D` IDs in the Inspector.
+
+## 7. Planned requirements and Gates 9-19
+
+These are future acceptance criteria. [STATUS.md](STATUS.md) records what has actually run. Reuse the six existing modules and stock Godot animation and viewport APIs. Projects own controllers, vehicle physics, combat, stealth, factions, races, scoring, dialogue and other gameplay rules. The framework coordinates execution and exposes authoring tools.
+
+Use the [current implementation map](SCOPE.md#current-implementation-map) for Phases 1-8 and the [numbered implementation tasks](SCOPE.md#4-implementation-plan-for-phases-9-19) for Phases 9-19. The [phase tracker](STATUS.md#planned-implementation-and-verification) records implementation progress separately from gate evidence.
+
+### Gate 9 - Runtime reliability
+
+[Phase 9 implementation tasks](SCOPE.md#phase-9---runtime-reliability)
+
+**9.1 — Run ownership.** Allocate a new run ID on each play or replacement. Give every active step an invocation ID. Associate locks, signal connections and pending callbacks with that pair. On stop, failure, replacement or tree exit, invalidate callbacks before releasing owned resources in reverse order. Repeated cleanup has no effect. Reject a second live actor with the same ID and identify both scene paths.
+
+**9.2 — Playback.** A blocking animation step advances only when its selected clip finishes. Missing targets and clips fail with the step ID. A replacement clip interrupts the old step. A looping clip needs an authored exit event or timeout. Nonblocking steps can start ordinary successors immediately but deliver join completion only when the operation finishes. A camera request has one completion source, either the host response or an authored timer.
+
+**9.3 — Routing.** Match waits by event ID and any declared source or run filters. Preserve unfiltered broadcast behavior for existing resources. Detach matches before dispatching successors. Exactly one outcome wins when an event and timeout coincide. Expose timeout and failure separately. A parallel join consumes one completion per activated input. An exclusive merge accepts the selected path. Flag ambiguous legacy joins at validation time.
+
+**9.4 — Save integrity.** Validate extension, format, schema and all subsystem sections before committing. Decode with objects disabled. Stage writes beside the destination and verify write and replacement errors. On failure, retain the previous file and restore any applied sections before publishing a notification. Read legacy saves by schema version. Treat the producer label as metadata and retain a legacy fixture.
+
+**9.5 — Evidence.** Log terminal outcomes by invocation and compare control owners, state and destination hashes before and after each injected fault.
+
+Sequence cancellation must release only the controls it owns. Wait for real animation completion, distinguish interruption and timeout, scope events to their source, and validate joins and duplicate actor IDs. Rejected loads and failed writes must preserve existing data.
+
+**Verification.** Cancel Lock → Wait → Unlock during failure, replacement and scene exit. Check an outer lock survives. Run two same-name waits with distinct sources. Exercise exclusive branches, missing or looping clips and duplicate actors. Reject malformed late save sections and unsupported paths without changing live state or destination bytes.
+
+### Gate 10 - Event expansion and rule engine
+
+[Phase 10 implementation tasks](SCOPE.md#phase-10---event-expansion-and-rule-engine)
+
+A designer can author a reaction without starting a mission. For example, when `location.entered` fires, check that power is available and the introduction has not played, then start the introduction sequence. The project supplies the event and gameplay behavior.
+
+**10.1 — Event delivery.** Keep existing EventBus subscriptions, event IDs and payloads compatible. Attach source, optional owner, delivery ID and cause to rule notifications without adding reserved keys to project payloads. Publish state changes only for committed value changes. Deliver deferred notifications on the main thread. Suppress intermediate writes during restoration.
+
+**10.2 — Rule definitions and lifetime.** A `SandboxRuleSet` groups rules with stable IDs. Each `SandboxRule` declares a trigger, optional source and payload filters, a `SandboxCondition`, ordered `SequenceAction` resources, priority and execution policy. Keep mutable counters, previous truth values, cooldown deadlines and pending actions in instances scoped to the registering owner. Unregistering cancels outstanding work and removes subscriptions. Neither a mission nor a streamed world is required.
+
+**10.3 — Evaluation.** Index candidates by event ID, changed key, clock deadline or explicit invocation. Support repeat, once per owner or entity, cooldown, threshold crossings and rising or falling edges. Sample the initial value without firing an edge. Use the selected clock for intervals and cooldowns. Evaluate candidates against the same pre-action state, order by descending priority then stable ID and admit at most one winner per exclusive group. Reserve eligibility before dispatch. Queue resulting triggers for a later pass. Bound each causal chain and report the offending rule IDs when the limit is reached.
+
+**10.4 — Authoring and inspection.** Provide a Rules view with When, If, Then and policy controls when narrative is compiled. Reuse schema pickers, undo, condition composition and project actions. Validate references, types and duplicate IDs. A dry run explains matched and failed conditions, expected and actual values, disabled rules and cooldown suppression without executing actions or consuming eligibility. Mark unsafe project callbacks as unavailable for preview.
+
+**10.5 — Evidence.** Compare ordered decision traces, action counts, owner state and outstanding subscriptions. Keep rule evaluation out of core-only builds and preserve ordinary event delivery there.
+
+**Verification.** Run a rule with no active mission. Deliver matching and unrelated events, cross a threshold in both directions, pause the chosen clock, compete for one group and trigger a cycle. Confirm bounded dispatch, deterministic winners, isolated owners, clean teardown and a side-effect-free preview. Save and reopen the rule set and repeat Gate 4.
+
+### Gate 11 - Gameplay contexts
+
+[Phase 11 implementation tasks](SCOPE.md#phase-11---gameplay-contexts)
+
+**11.1 — Definition and instance.** A reusable context declares an ID, required scenes and role bindings, optional clock overrides and entry and exit sequences. Each activation has its own instance ID, parent, lifecycle state and acquired handles. Two uses of one definition cannot share mutable state.
+
+**11.2 — Transition rules.**
+
+| Operation | Commit point | Failure behavior |
+| --- | --- | --- |
+| Push | Required scenes, roles and entry actions are ready | Discard staged changes and retain the parent |
+| Replace | New entry succeeds while the old instance is recoverable | Keep the old instance active |
+| Pop | Exit completes and owned changes are released | Report the failure and still unwind owned changes |
+| Restart | A fresh instance takes over at its declared starting state | Ignore callbacks from the prior attempt |
+| Cancel | Outstanding work is invalidated and ownership is released | Repeated cancellation is harmless |
+
+**11.3 — Host boundary.** Serialize transitions per stack. Input and camera adapters return releasable ownership handles. Save prior clock and layer values only for settings this context changes. Preserve changes to unrelated project variables. Local scenes can satisfy readiness without any streaming service. Context entry and exit attach and detach owner-scoped rules exactly once.
+
+**11.4 — Evidence.** Capture the ordered instance stack, active scene set, input and camera owners and clock settings at each transition. Compare them with the expected parent after each exit path.
+
+A nested context can temporarily control input, camera, clocks and scene activation. The project defines gameplay rules. Completion, failure, cancellation and restart must restore the parent’s state.
+
+**Verification.** Run exploration → directed section → cinematic → return. Interrupt at each boundary, including a failed entry. Compare ownership, clock values and active scenes before and after. Repeat without streaming or simulation.
+
+### Gate 12 - Visual scene authoring
+
+[Phase 12 implementation tasks](SCOPE.md#phase-12---visual-scene-authoring)
+
+**12.1 — Binding identity.** Store a role ID, expected node class and path relative to the authored scene root. Resolve against the active instance. A missing, incompatible or ambiguous target produces a diagnostic containing the role and expected class. Never select an arbitrary same-name node in another instance.
+
+**12.2 — Authoring.** Support viewport picking and drag-and-drop from the scene tree. Preview the proposed target before commit. Escape cancels without dirtying the resource. Selecting a bound graph step frames the target. Selecting a node lists referring resources and steps, including multiple uses.
+
+**12.3 — Layers and undo.** Use stock markers, volumes, paths and cameras. Keep overlay visibility and temporary isolation in editor state. Persist only explicitly authored activation settings. A rename or rebind updates affected references in one undo operation. Restore temporary visibility when the scene closes or changes.
+
+**12.4 — Evidence.** Compare two instances of the same subscene before and after binding, rename, deletion, undo and reopen. Check the reusable source and unrelated instance remain unchanged.
+
+Designers can bind spatial references, isolate scene layers and navigate between a graph and its scene objects. Use existing Godot nodes and preserve reusable subscenes.
+
+**Verification.** Place a marker, volume and path in the 3D editor. Bind each, navigate both directions, undo and redo, save and reopen. Remove one target and verify the editor identifies the broken reference.
+
+### Gate 13 - Project extensibility
+
+[Phase 13 implementation tasks](SCOPE.md#phase-13---project-extensibility)
+
+**13.1 — Execution contract.** Preserve existing synchronous `_execute` actions and `_evaluate` conditions. An opt-in asynchronous action receives a per-invocation handle carrying run identity, resolved bindings and completion operations. The resource stores authored parameters only.
+
+**13.2 — Completion.** Accept the first valid success, failure or cancellation. Ignore stale and duplicate callbacks. Marshal scene-facing work to the main thread. Run cleanup once even if the target disappears. Conditions return a boolean without starting asynchronous work. Preview requires an explicit reversible callback.
+
+**13.3 — Discovery.** Project scripts may supply a display name, category, icon, port types, Inspector hints and validation messages. Fall back to the class name and a generic icon. Reject incompatible links with both port types in the diagnostic. Preserve serialized values when a script is temporarily unavailable and flag unresolved required references during strict export.
+
+**13.4 — Evidence.** Run two invocations of the same resource concurrently. Deliver a late success after cancelling one and verify that only the other invocation can advance. Include a synchronous legacy resource in the same graph.
+
+Project scripts can supply asynchronous actions, conditions, metadata, typed connections and validation. Each execution has its own completion, failure and cancellation state.
+
+**Verification.** Register a script action and condition without rebuilding Godot. Run the action twice concurrently, cancel one instance, and verify a late callback cannot advance the other. Reopen the graph and validate a bad binding.
+
+### Gate 14 - Sequence and cinematic authoring
+
+[Phase 14 implementation tasks](SCOPE.md#phase-14---sequence-and-cinematic-authoring)
+
+**14.1 — Time and bindings.** A sequence step references a stock animation clip, a time range and actor or camera roles. Opening it selects the corresponding clip and time in the animation editor. Resolve nested ranges relative to the parent clip and reject recursive references. Show audio and event markers alongside camera changes.
+
+**14.2 — Preview isolation.** Sample values and transforms on disposable scene instances. Scrubbing suppresses method calls, command dispatch and persistent state changes. Preview audio only during deliberate playback. Save and restore camera, audio and selection on stop, undo, scene close and error. Report steps without safe preview support.
+
+**14.3 — Runtime handoff.** Normal playback emits ordered cues once per traversal. Skip applies only the declared final effects once and stops outstanding playback. Cancellation unwinds temporary changes without applying completion effects. Phase 11 restores control to the previous owner.
+
+**14.4 — Evidence.** Compare forward playback, a mid-clip start, backward seek, rebind, skip and cancellation. Record event counts, final poses, camera owner and hashes of authored files.
+
+Coordinate cameras, sound, animation, events and subsequences with stock Godot tracks. Preview and scrubbing must avoid persistent gameplay side effects.
+
+**Verification.** Preview a two-camera sequence from the middle, seek backward, skip and cancel. Verify scene properties and input ownership return to their prior values and gameplay events fire exactly once during normal playback.
+
+### Gate 15 - Streaming and scene coordination
+
+[Phase 15 implementation tasks](SCOPE.md#phase-15---streaming-and-scene-coordination)
+
+**15.1 — Request identity.** A request records the owner, manifest generation, cell set, required detail, readiness criteria and timeout. Multiple callers may reserve the same cell. Retain the strongest active demand and any explicit pin. Releasing one handle cannot invalidate another.
+
+**15.2 — Readiness.** Report visual attachment, active collision and project acknowledgement separately. A request succeeds once all requested criteria hold for every required cell. The main thread publishes success after activation. Discard late completions from obsolete requests. On rebase, preserve authoritative destinations and recompute local placement.
+
+**15.3 — Transfer.** Reprioritize pending work on direction changes. Keep the source playable while the destination is staged. On timeout, cancellation or load failure, report the blocking cell and criterion, release the request and restore the source. The context layer must still support ordinary local scenes when streaming is excluded.
+
+**15.4 — Evidence.** Log request times, readiness order, ownership counts and cancellation outcomes. Repeat Gate 6 under a second viewpoint and compare activation time, frame percentiles and memory after release.
+
+A destination request distinguishes visual availability from collision and gameplay readiness. Contexts release only their own reservations. Local scenes remain usable without streaming.
+
+**Verification.** Approach at 90 m/s, reverse, then relocate with a second camera active. Delay collision loading and cancel a request. Check that entry waits for readiness, failure restores the source and shared cells stay available until the last release.
+
+### Gate 16 - Checkpoints and restoration
+
+[Phase 16 implementation tasks](SCOPE.md#phase-16---checkpoints-and-restoration)
+
+**16.1 — Checkpoint envelope.** Identify the checkpoint, owning context, scope, schema version and provider sections. Each section declares its provider ID, version, required flag and object-free payload. Validate provider availability and supported versions before applying changes. Fail closed on an unknown required provider. Preserve unrelated world keys and optional sections.
+
+**16.2 — Resume state.** Store stable resource and step IDs, active branches, consumed join inputs, pending event filters and remaining time in the original clock domain. A project action declares a safe resume payload or a restart boundary. Reject a missing boundary before mutating the world. Never persist live nodes, callbacks, RIDs or task handles. Restore rule counters, edge history and remaining cooldowns without re-firing actions.
+
+**16.3 — Restore order.** Validate and stage all sections, prepare destination scenes, rebind actors, apply scoped values and reconnect each wait once under a fresh run ID. On failure unwind providers and staged scenes in reverse order. After commit resynchronize simulation and hydration when present, then publish one restoration notification.
+
+**16.4 — Evidence.** Record provider versions and outcomes, restored waits and the unchanged keys outside the checkpoint. Demonstrate one completion after loading a pending wait and no duplicate effects after two retries.
+
+Named checkpoints restore scoped state, actor bindings and project data without resetting unrelated world progress. A running sequence needs an explicit resume point or a safe restart boundary.
+
+**Verification.** Save during an event wait, reload and finish once. Restart a temporary activity twice while preserving unrelated world changes. Reject an invalid provider section without partial restoration.
+
+### Gate 17 - Unified editor experience
+
+[Phase 17 implementation tasks](SCOPE.md#phase-17---unified-editor-experience)
+
+**17.1 — Entry points.** The dock presents create, open and recent-resource actions appropriate to the current build. Show why a selected resource needs an unavailable module. During scanning, report progress and preserve selection. An empty project must offer a valid first action.
+
+**17.2 — Diagnostic format.** Share a stable diagnostic code, severity, resource path, optional step UUID, property or role, explanation and suggested repair across graph, Inspector and export. Selecting a diagnostic opens the nearest valid owner even if its target is missing. Revalidate after repair and undo.
+
+**17.3 — Interaction.** Keyboard users can create, search, select, bind and cancel. Return focus to the initiating control after dismissal. Pair color and icons with text. Preserve the distinction between a warning that permits editing and an error that blocks strict export.
+
+**17.4 — Evidence.** Give a first-time designer an empty project and a short goal. Observe creation, binding, play and repair of a deliberately broken reference. Record completion, elapsed time, help requests and blockers separately from automated keyboard and build checks.
+
+The editor exposes relevant tools for each build, plain-language help, resource creation, cross-references and actionable validation. Errors lead to the affected node or property.
+
+**Verification.** Have a first-time designer create, bind, run and repair a small scenario using editor help. Record time, mistakes and assistance. Repeat Gate 4 and the keyboard and Inspector checks.
+
+### Gate 18 - Testing and debugging
+
+[Phase 18 implementation tasks](SCOPE.md#phase-18---testing-and-debugging)
+
+**18.1 — Test starting state.** A preset identifies a project scene and one starting location, context, objective or step. Include the required bindings, variable overrides and optional checkpoint. Reject an entry that skips required effects without explicit initial state. Run from an isolated profile with its own save location.
+
+**18.2 — Debug session.** Use the existing debugger transport. Tag messages with session, run and step identity. A breakpoint pauses at a completed dispatch boundary with no outstanding worker wait. A step advances one eligible action and reports the other pending branches. Expose wait criteria, ownership and a bounded trace with dropped-entry counts. Allow a breakpoint on a rule decision before its actions run.
+
+**18.3 — Cleanup.** Stop, disconnect and failed launch release test handles and discard temporary state. Ignore late packets from a previous run. Compile runtime controls only under `DEBUG_ENABLED`. Exclude presets and editor metadata from release packages.
+
+**18.4 — Evidence.** Compare two runs using the same preset and inputs. Normalize transient IDs before comparing order. Verify source and player-save hashes, inspect the exported package and repeat Gate 5 on the release executable.
+
+Designers can start from a location, context, objective or graph node using explicit initial state. Stepping and tracing expose active owners and waits. Stopping a test restores the editing session.
+
+**Verification.** Run the same preset twice and compare initial state and execution order. Break at an event wait, inspect ownership, step, stop and verify the authored files and live save are unchanged. Confirm release builds exclude debug controls.
+
+### Gate 19 - Integrated showcase
+
+[Phase 19 implementation tasks](SCOPE.md#phase-19---integrated-showcase)
+
+**19.1 — Deliverable.** Supply a single editable project with a persistent hub, two alternative authored routes, a streamed destination and a bounded scene. Keep the saved scenes and resources authoritative. Document which project scripts supply actions, conditions and input.
+
+**19.2 — Observable scenario.** Both routes converge on a shared outcome. Enter a two-camera sequence, start a temporary activity and retry from a named checkpoint. Give the scenario a permanent completion flag and a temporary camera or clock override. On return, the flag survives reload and the override is gone.
+
+**19.3 — Run matrix.** Exercise each route in editor and exported builds. Include normal completion, interrupted playback, skip, retry and delayed destination readiness. Record objective IDs, cue counts, restored owners and remaining reservations. Compare equivalent outcomes across builds while allowing route-specific events. Demonstrate a standalone world rule before and after the activity.
+
+**19.4 — Evidence.** Retain the project revision, export preset, package digest, scenario traces and a regression ledger for Gates 1–18. Include the existing demos, reduced editor builds and applicable hardware workloads. Name any missing observation and its consequence for sign-off.
+
+One original project demonstrates open exploration, alternate routes, directed scenes, fast travel, checkpoint recovery and persistent changes. Gameplay rules stay in project scripts.
+
+**Verification.** Play both routes, interrupt a cinematic, retry an activity and return to exploration. Verify persistent changes survive reload and temporary state is released. Repeat on an exported build and record applicable regression gates.
